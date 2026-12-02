@@ -1,0 +1,20 @@
+<resources>
+    <!-- Touchpad hints, drawn in the pad and read by TalkBack. -->
+    <string name="wave_touchpad_instructions">Touchpad. Drag to move the TV pointer, tap to click. Slide up or down on the right edge to scroll; two-finger scrolling also works.</string>
+    <string name="wave_touchpad_move_and_tap">Drag to move · Tap to click</string>
+    <string name="wave_touchpad_scroll">Slide right edge to scroll</string>
+    <string name="wave_touchpad_move_short">Drag to move</string>
+    <string name="wave_touchpad_tap_short">Tap to click</string>
+    <string name="wave_touchpad_scroll_short">Edge: scroll</string>
+    <!-- The background connection's notification. -->
+    <string name="wave_channel_name">TV connection</string>
+    <string name="wave_channel_description">Keeps the TV connected in the background, with volume and playback controls</string>
+    <string name="wave_status_reconnecting">Reconnecting…</string>
+    <string name="wave_status_muted">Muted</string>
+    <string name="wave_status_volume">Volume %1$d</string>
+    <string name="wave_status_connected">Connected</string>
+    <string name="wave_volume_down">Volume down</string>
+    <string name="wave_play">Play</string>
+    <string name="wave_pause">Pause</string>
+    <string name="wave_volume_up">Volume up</string>
+</resources>

@@ -1,3 +1,4 @@
+import { english, isMessage, type Translate } from '../i18n/messages';
 import type { RemoteState } from '../../modules/wave-remote';
 
 /** `.N` is shorthand for host N on the same /24 as `near`, a TV address the app already knows. */
@@ -12,16 +13,25 @@ export function connectionPhase(state: RemoteState): 'ready' | 'busy' | 'offline
   if (state.state === 'ready') return 'ready';
   return state.waking || state.state === 'connecting' || state.state === 'pairing' ? 'busy' : 'offline';
 }
-export function connectionLabel(state: RemoteState): string {
-  if (state.waking) return state.detail ? `Waking TV · ${state.detail}` : 'Waking TV…';
-  if (state.state === 'pairing') return 'Accept the connection request on your TV';
-  if (state.state === 'connecting') return 'Connecting…';
-  if (state.state === 'ready') return state.muted ? 'Connected · Muted'
-    : state.volume >= 0 ? `Connected · Volume ${state.volume}` : 'Connected';
-  return state.detail ? `${state.detail} · Tap to retry` : 'Disconnected · Tap to retry';
+export function connectionLabel(state: RemoteState, t: Translate = english): string {
+  if (state.waking) return state.detail ? t('Waking TV · {detail}', { detail: diagnostic(state.detail, t) }) : t('Waking TV…');
+  if (state.state === 'pairing') return t('Accept the connection request on your TV');
+  if (state.state === 'connecting') return t('Connecting…');
+  if (state.state === 'ready') return state.muted ? t('Connected · Muted')
+    : state.volume >= 0 ? t('Connected · Volume {volume}', { volume: state.volume }) : t('Connected');
+  return state.detail ? t('{detail} · Tap to retry', { detail: diagnostic(state.detail, t) }) : t('Disconnected · Tap to retry');
 }
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+/** Keep unrecognised TV and operating-system diagnostics verbatim. */
+export function diagnostic(message: string, t: Translate): string {
+  if (isMessage(message)) return t(message);
+  for (const key of ['Wake-on-LAN failed: {detail}', 'Handshake refused: {detail}'] as const) {
+    const prefix = key.slice(0, -'{detail}'.length);
+    if (message.startsWith(prefix)) return t(key, { detail: message.slice(prefix.length) });
+  }
+  return message;
+}
+export function errorMessage(error: unknown, t: Translate = english): string {
+  return error instanceof Error ? diagnostic(error.message, t) : t('Something went wrong. Please try again.');
 }
 export const commands = {
   volumeUp: 'ssap://audio/volumeUp', volumeDown: 'ssap://audio/volumeDown',

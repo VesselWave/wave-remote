@@ -1,0 +1,18 @@
+<resources>
+    <string name="wave_touchpad_instructions">Тачпад. Ведите пальцем, чтобы перемещать указатель на телевизоре. Коснитесь, чтобы нажать. Для прокрутки проведите вверх или вниз вдоль правого края или проведите двумя пальцами.</string>
+    <string name="wave_touchpad_move_and_tap">Ведите пальцем · Коснитесь для нажатия</string>
+    <string name="wave_touchpad_scroll">Прокрутка вдоль правого края</string>
+    <string name="wave_touchpad_move_short">Ведите пальцем</string>
+    <string name="wave_touchpad_tap_short">Касание — нажатие</string>
+    <string name="wave_touchpad_scroll_short">Край — прокрутка</string>
+    <string name="wave_channel_name">Подключение к телевизору</string>
+    <string name="wave_channel_description">Поддерживает связь с телевизором в фоне и показывает кнопки громкости и воспроизведения</string>
+    <string name="wave_status_reconnecting">Переподключение…</string>
+    <string name="wave_status_muted">Звук выключен</string>
+    <string name="wave_status_volume">Громкость %1$d</string>
+    <string name="wave_status_connected">Подключено</string>
+    <string name="wave_volume_down">Уменьшить громкость</string>
+    <string name="wave_play">Воспроизвести</string>
+    <string name="wave_pause">Пауза</string>
+    <string name="wave_volume_up">Увеличить громкость</string>
+</resources>

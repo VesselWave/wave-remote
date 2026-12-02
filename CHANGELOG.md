@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Russian translation, including the background notification and TalkBack labels. The app follows your Android language and falls back to English; on Android 13 and later you can also pick a language for Wave Remote alone in the system settings.
+
 ## 0.7.4 — 2026-11-24
 
 - Stays connected to the TV in the background and with the screen off. A notification shows the volume and has volume down, play, pause and volume up buttons, also on the lock screen. The background connection and its notification stop when the TV turns off, when you swipe the app away, or after two minutes of failing to reconnect. Turn it off under Remote settings → Background → Stay connected.
