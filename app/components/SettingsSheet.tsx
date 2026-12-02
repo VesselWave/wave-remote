@@ -56,7 +56,7 @@ export function SettingsSheet({ state, open, onClose, run }: {
             buttons={[{ value: 'traditional', label: t('Traditional'), showSelectedCheck: true, accessibilityLabel: `${group}: ${t('Traditional')}` }, { value: 'natural', label: t('Natural'), showSelectedCheck: true, accessibilityLabel: `${group}: ${t('Natural')}` }]} />}
         </View>)}
       <Text variant="titleSmall" style={styles.sectionTitle} accessibilityRole="header">{t('Background')}</Text>
-      <List.Item title={t('Stay connected')} descriptionNumberOfLines={3}
+      <List.Item title={t('Stay connected')} titleNumberOfLines={2} descriptionNumberOfLines={6}
         description={t('Keeps the TV connected while the screen is off or you’re in another app, with volume, play and pause in a notification')}
         accessibilityRole="switch" accessibilityState={{ checked: background }} onPress={toggleBackground}
         right={() => <Toggle value={background} />} style={styles.setting} />
@@ -75,11 +75,12 @@ export function SettingsSheet({ state, open, onClose, run }: {
     </View>}
   </Sheet>;
 }
+// Titles and descriptions wrap rather than truncate: translations run longer than English.
 // A blue card for a permission the background connection uses: Allow while it's missing, a check once granted.
 function Callout({ title, description, icon, granted, onAllow }: { title: string; description: string; icon: string; granted: boolean; onAllow: () => void }) {
   const t = useTranslate();
   return <View style={styles.callout}>
-    <List.Item title={title} description={description} descriptionNumberOfLines={3}
+    <List.Item title={title} description={description} titleNumberOfLines={2} descriptionNumberOfLines={6}
       left={(props) => <List.Icon {...props} color={palette.accentFg} icon={icon} />}
       right={() => granted ? <View style={styles.granted}><Icon source="check-circle" size={24} color={palette.accentFg} /></View>
         : <Text variant="labelLarge" style={styles.allow}>{t('Allow')}</Text>}

@@ -85,7 +85,7 @@ export function SetupScreen({ state, run, onConnect, onBack }: {
         {saved.map((tv) => <List.Item key={tv.host} title={tv.name || 'LG TV'} description={tv.host} accessibilityLabel={`${tv.name || 'LG TV'}, ${tv.host}`} titleNumberOfLines={2} titleStyle={[fonts.titleMedium, styles.deviceTitle]} descriptionStyle={[fonts.bodyMedium, styles.secondary]} left={(props) => <List.Icon {...props} icon="television" />} right={(props) => <List.Icon {...props} icon="chevron-right" />} onPress={() => connect({ host: tv.host, name: tv.name || 'LG TV' })} disabled={busy} style={styles.device} />)}
       </View>
     </> : null}
-    <View style={styles.sectionHeading}><Text variant="titleMedium" accessibilityRole="header">{t('Nearby TVs')}</Text>
+    <View style={styles.sectionHeading}><Text variant="titleMedium" accessibilityRole="header" style={styles.sectionTitle}>{t('Nearby TVs')}</Text>
       {searching ? <ActivityIndicator size={20} /> : <Button icon="refresh" textColor={palette.accentFg} contentStyle={styles.searchAction} onPress={() => void search()} disabled={!native || busy}>{t('Search again')}</Button>}
     </View>
     <View style={styles.devices}>
@@ -111,6 +111,8 @@ const styles = StyleSheet.create({
   intro: { color: palette.muted, marginTop: 12, marginBottom: 24 }, notice: { borderRadius: radius.md, padding: 20, marginBottom: 20, gap: 12 },
   secondary: { color: palette.muted }, busyHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   sectionHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, columnGap: 12 },
+  // Android measures text without Paper's letter spacing, so a heading sized to its text can clip its last word.
+  sectionTitle: { flexGrow: 1 },
   devices: { gap: 8 }, device: { backgroundColor: palette.surface, borderRadius: radius.md, minHeight: 72, paddingVertical: 8, justifyContent: 'center' }, deviceTitle: { color: palette.text }, empty: { color: palette.muted, paddingVertical: 20, lineHeight: 22 },
   savedHeading: { minHeight: 48, textAlignVertical: 'center', marginBottom: 8 },
   searchAction: { minHeight: 48 },
