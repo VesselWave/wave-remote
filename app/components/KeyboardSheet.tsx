@@ -6,7 +6,7 @@ import { Button, HelperText, TextInput } from 'react-native-paper';
 import { errorMessage } from '../lib/remote';
 import { Sheet } from './Sheet';
 
-export function KeyboardSheet({ open, ready, onClose }: { open: boolean; ready: boolean; onClose: () => void }) {
+export function KeyboardSheet({ open, ready, connecting, onClose }: { open: boolean; ready: boolean; connecting: boolean; onClose: () => void }) {
   const t = useTranslate();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -32,7 +32,7 @@ export function KeyboardSheet({ open, ready, onClose }: { open: boolean; ready: 
   return <Sheet open={open} onClose={onClose} title={t('Keyboard')} subtitle={t('Type into the focused field on your TV.')}>
     <View style={styles.content}>
       <TextInput mode="outlined" label={t('Text for your TV')} placeholder={t('Search for something to watch')} value={text} onChangeText={setText} multiline numberOfLines={3} contentStyle={styles.input} autoFocus={open} disabled={sending || !ready} />
-      <HelperText type={error || !ready ? 'error' : 'info'}>{!ready ? t('Your TV disconnected. Reconnect to send text.') : error || t('Select a text field on the TV before sending.')}</HelperText>
+      <HelperText type={error || (!ready && !connecting) ? 'error' : 'info'}>{!ready ? connecting ? t('Reconnecting to your TV…') : t('Your TV disconnected. Reconnect to send text.') : error || t('Select a text field on the TV before sending.')}</HelperText>
       <View style={styles.actions}>
         <Button mode="outlined" icon="send" disabled={sending || !ready || !text} onPress={() => void send(false)} contentStyle={styles.button}>{t('Send')}</Button>
         <Button mode="contained" icon="keyboard-return" loading={sending} disabled={sending || !ready} onPress={() => void send(true)} contentStyle={styles.button}>{t('Send + Enter')}</Button>

@@ -1,7 +1,13 @@
 package me.vwave.remote
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.KeyEvent
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
@@ -32,9 +38,20 @@ class WaveRemoteModule : Module() {
   private var probing = false
   /** An automatic attempt is open but not yet trusted; the UI keeps showing the TV as disconnected. */
   private var quietAttempt = false
+  /**
+   * Someone is waiting on this attempt: they opened the app or asked to reconnect. Show it as connecting,
+   * then why it failed, instead of the quiet treatment the background watch gets.
+   */
+  private var watched = false
   private var failedAttempts = 0
   /** The user disconnected on purpose (to add another TV); stay disconnected until they connect again. */
   private var paused = false
+  /**
+   * The TV connected while the app was open and RemoteService keeps it connected in the background,
+   * reconnecting as needed, until the TV turns off, the user leaves, or reconnecting keeps failing.
+   */
+  private var session = false
+  private val giveUp = Runnable { endSession() }
   private val confirm = Runnable {
     if (quietAttempt && tv.isReady) { quietAttempt = false; onState(Tv.State.READY, null) }
   }
@@ -65,7 +82,13 @@ class WaveRemoteModule : Module() {
     private const val PROBE_TIMEOUT_MS = 1500
     /** webOS 24 keeps its socket open for about 6 s after "Request Power Off". */
     private const val OFF_QUIET_MS = 12000L
+    /** Matches Tv.describe for a refused connection. */
+    private const val NOT_REACHABLE = "TV not reachable (is it on?)"
+    /** Awake time a background session keeps trying to reconnect, e.g. after leaving home Wi-Fi. */
+    private const val GIVE_UP_MS = 120000L
     private var active: WeakReference<WaveRemoteModule>? = null
+    /** A tap on RemoteService's notification, or the user closing it. */
+    internal fun notificationAction(action: String) { active?.get()?.onNotificationAction(action) }
     internal fun pointer(action: (Tv) -> Unit) {
       val module = active?.get() ?: return
       if (module::tv.isInitialized && module.tv.isReady) action(module.tv)
@@ -113,6 +136,7 @@ class WaveRemoteModule : Module() {
       prepare()
       require(host.matches(Regex("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}")) && host.split('.').all { it.toInt() in 0..255 }) { "Enter a valid IPv4 address" }
       generation++
+      endSession()
       stopWake()
       stopHeld()
       volume = -1
@@ -131,12 +155,12 @@ class WaveRemoteModule : Module() {
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("reconnect") { prepare(); stopWake(); userConnect() }.runOnQueue(Queues.MAIN)
-    AsyncFunction("disconnect") { prepare(); paused = true; quietAttempt = false; stopHeld(); stopWake(); tv.disconnect() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("disconnect") { prepare(); paused = true; quietAttempt = false; watched = false; endSession(); stopHeld(); stopWake(); tv.disconnect() }.runOnQueue(Queues.MAIN)
     AsyncFunction("forget") {
       prepare()
       generation++
-      stopHeld(); stopWake(); tv.disconnect(); prefs.forget()
-      volume = -1; muted = false; detail = null
+      endSession(); stopHeld(); stopWake(); tv.disconnect(); prefs.forget()
+      volume = -1; muted = false; detail = null; watched = false
       emit()
     }.runOnQueue(Queues.MAIN)
 
@@ -206,6 +230,32 @@ class WaveRemoteModule : Module() {
       }
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("setBackground") { on: Boolean ->
+      prepare(); prefs.setBackground(on)
+      if (!on) endSession() else if (tv.isReady && !quietAttempt) beginSession()
+      emit()
+    }.runOnQueue(Queues.MAIN)
+    // Asks Android to stop battery optimization from cutting the background connection. Automatic
+    // requests (always = false) happen once; the settings sheet can ask again.
+    AsyncFunction("allowBackground") { always: Boolean ->
+      prepare()
+      if (batteryRestricted() && (always || !prefs.batteryPrompted())) {
+        prefs.setBatteryPrompted()
+        val activity = requireNotNull(appContext.currentActivity) { "Open Wave Remote first" }
+        val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${activity.packageName}"))
+        try { activity.startActivity(ask) }
+        catch (missing: ActivityNotFoundException) {
+          // Some Android builds leave out the prompt; their battery settings list still works.
+          activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+      }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("openNotificationSettings") {
+      val activity = requireNotNull(appContext.currentActivity) { "Open Wave Remote first" }
+      activity.startActivity(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+        else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")))
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("setFavorites") { ids: List<String> -> prepare(); prefs.setFavorites(ids); emit() }.runOnQueue(Queues.MAIN)
     AsyncFunction("setHidden") { ids: List<String> -> prepare(); prefs.setHidden(ids); emit() }.runOnQueue(Queues.MAIN)
     AsyncFunction("power") { bluetooth: Boolean, promise: Promise ->
@@ -221,6 +271,7 @@ class WaveRemoteModule : Module() {
           promise.reject("WAKE_UNAVAILABLE", "Turn on and connect to the TV once to learn its wake-up addresses.", null)
         } else {
           stopWake()
+          watched = false // Waking reports its own progress and failure.
           wakeUntil = System.currentTimeMillis() + 40000
           detail = null
           if (bluetooth && canBle) detail = ble.start(prefs.wakeAddress(), prefs.btMac())
@@ -244,18 +295,31 @@ class WaveRemoteModule : Module() {
       main.post {
         foreground = true
         if (::tv.isInitialized) {
-          if (tv.isReady) tv.checkConnection()
-          else if (!paused && prefs.host() != null && tv.state() == Tv.State.DISCONNECTED) probe()
+          if (tv.isReady) {
+            tv.checkConnection()
+            if (!quietAttempt) beginSession()
+          } else if (!paused && prefs.host() != null && tv.state() == Tv.State.DISCONNECTED) {
+            if (prefs.clientKey() != null) watched = true
+            probe()
+          }
+          // Battery and notification permissions may have changed in Settings meanwhile.
+          emit()
+          RemoteService.refresh()
         }
       }
     }
     OnActivityEntersBackground {
-      main.post { foreground = false; main.removeCallbacks(watch); if (::tv.isInitialized) { stopHeld(); stopWake() } }
+      main.post {
+        foreground = false; watched = false
+        if (!session) main.removeCallbacks(watch)
+        if (::tv.isInitialized) { stopHeld(); stopWake() }
+      }
     }
     OnDestroy {
       main.post {
         generation++
         foreground = false
+        if (::tv.isInitialized) endSession()
         main.removeCallbacks(watch)
         if (::tv.isInitialized) { stopHeld(); stopWake(); tv.disconnect() }
         if (active?.get() === this@WaveRemoteModule) active = null
@@ -283,17 +347,22 @@ class WaveRemoteModule : Module() {
         Tv.State.DISCONNECTED -> {
           quietAttempt = false
           main.removeCallbacks(confirm)
-          // Didn't hold: the TV is in standby or still shutting down. Keep showing what was there
-          // and back off before verifying its address again.
-          failedAttempts++; watchSoon(); return
+          // Didn't hold: the TV is in standby or still shutting down. Back off before verifying its
+          // address again, and keep showing what was there unless someone is waiting on this attempt.
+          failedAttempts++; watchSoon()
+          if (watched) { watched = false; detail = info ?: NOT_REACHABLE; emit() }
+          return
         }
       }
     }
     detail = info
+    if (state != Tv.State.CONNECTING) watched = false
     if (state != Tv.State.READY) stopHeld()
     if (state == Tv.State.READY) {
       failedAttempts = 0
       stopWake()
+      main.removeCallbacks(giveUp)
+      if (foreground) beginSession()
       if (prefs.udn() == null || prefs.btMac() == null) {
         val host = prefs.host()
         val token = generation
@@ -312,7 +381,8 @@ class WaveRemoteModule : Module() {
       main.removeCallbacks(reconnect)
       main.postDelayed(reconnect, 2000)
     } else if (state == Tv.State.DISCONNECTED) {
-      if (info == "TV is off") offAt = android.os.SystemClock.uptimeMillis()
+      if (info == "TV is off") { offAt = android.os.SystemClock.uptimeMillis(); endSession() }
+      else if (session) { main.removeCallbacks(giveUp); main.postDelayed(giveUp, GIVE_UP_MS) }
       // The old IP may now belong to another TV. Rediscover using our saved certificate.
       watchSoon()
     }
@@ -327,6 +397,9 @@ class WaveRemoteModule : Module() {
     if (prefs.clientKey() == null) tv.connect()
     else {
       tv.disconnect()
+      // Finding the TV takes a few seconds before its socket opens; that is still connecting.
+      watched = true
+      emit()
       probe()
     }
   }
@@ -339,7 +412,7 @@ class WaveRemoteModule : Module() {
   }
 
   private fun probe() {
-    if (!foreground || paused || probing || !::tv.isInitialized || tv.state() != Tv.State.DISCONNECTED) return
+    if (!(foreground || session) || paused || probing || !::tv.isInitialized || tv.state() != Tv.State.DISCONNECTED) return
     val host = prefs.host() ?: return
     if (prefs.clientKey() == null) return // Pairing needs the user at the TV; don't start it unasked.
     val pin = prefs.certPin()
@@ -352,7 +425,7 @@ class WaveRemoteModule : Module() {
       val resolved = Net.findPaired(requireNotNull(appContext.reactContext), host, pin, udn, btMac, name, PROBE_TIMEOUT_MS)
       main.post {
         probing = false
-        if (token != generation || host != prefs.host() || !foreground || paused) return@post
+        if (token != generation || host != prefs.host() || !(foreground || session) || paused) return@post
         if (tv.state() != Tv.State.DISCONNECTED) return@post
         if (resolved != null) {
           if (resolved != host) { prefs.relocate(resolved); emit() }
@@ -360,7 +433,10 @@ class WaveRemoteModule : Module() {
           tv.connect()
         } else if (wakeUntil > System.currentTimeMillis()) {
           main.postDelayed(reconnect, 2000)
-        } else watchSoon()
+        } else {
+          watchSoon()
+          if (watched) { watched = false; detail = NOT_REACHABLE; emit() }
+        }
       }
     }
   }
@@ -369,16 +445,70 @@ class WaveRemoteModule : Module() {
 
   private fun snapshot(): Map<String, Any?> = mapOf(
     "host" to prefs.host(), "name" to (prefs.host()?.let { prefs.label(it) } ?: prefs.name()), "paired" to (prefs.clientKey() != null),
-    "state" to (if (quietAttempt) "disconnected" else tv.state().name.lowercase()), "detail" to detail,
+    "state" to (if (quietAttempt || tv.state() == Tv.State.DISCONNECTED) { if (watched) "connecting" else "disconnected" }
+      else tv.state().name.lowercase()), "detail" to detail,
     "volume" to volume, "muted" to muted, "touchpad" to prefs.touchpad(),
     "naturalEdge" to prefs.naturalEdge(), "naturalTwoFinger" to prefs.naturalTwoFinger(),
     "waking" to (wakeUntil != 0L), "favorites" to prefs.favorites(), "hidden" to prefs.hidden(),
     "canWakeBluetooth" to (prefs.btMac() != null && prefs.wakeRegistered()),
+    "background" to prefs.background(), "batteryRestricted" to batteryRestricted(),
+    "notifications" to context().getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled(),
     "tvs" to prefs.hosts().filter { prefs.paired(it) || it == prefs.host() }
       .map { mapOf("host" to it, "name" to (prefs.label(it) ?: prefs.name(it)), "tvName" to prefs.name(it),
         "label" to prefs.label(it), "paired" to prefs.paired(it)) }
   )
-  private fun emit() { sendEvent("onChange", snapshot()) }
+  private fun emit() { syncService(); sendEvent("onChange", snapshot()) }
+
+  private fun context() = requireNotNull(appContext.reactContext)
+  private fun batteryRestricted() =
+    !context().getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context().packageName)
+
+  /** Only from the foreground: Android doesn't let a background app start a foreground service. */
+  private fun beginSession() { if (prefs.background()) session = true }
+
+  /** Ends the background session; a connection left in the background is closed so it can reconnect later. */
+  private fun endSession() {
+    main.removeCallbacks(giveUp)
+    if (!session) return
+    session = false
+    syncService()
+    if (!foreground) {
+      main.removeCallbacks(watch)
+      quietAttempt = false
+      tv.disconnect()
+    }
+  }
+
+  /** Starts, updates or stops RemoteService to match the session. */
+  private fun syncService() {
+    if (!session || !prefs.background()) { RemoteService.stop(); return }
+    val ready = tv.isReady && !quietAttempt
+    val name = prefs.host()?.let { prefs.label(it) } ?: prefs.name() ?: "LG TV"
+    val text = when {
+      !ready -> "Reconnecting…"
+      muted -> "Muted"
+      volume >= 0 -> "Volume $volume"
+      else -> "Connected"
+    }
+    if (!RemoteService.show(context(), RemoteService.Status(name, text, ready))) session = false
+  }
+
+  private fun onNotificationAction(action: String) {
+    if (!::tv.isInitialized) return
+    if (action == RemoteService.DISMISSED) { endSession(); return }
+    if (!tv.isReady || quietAttempt) {
+      // The connection dropped while the phone slept; a tap is a good moment to try again now.
+      failedAttempts = 0
+      probe()
+      return
+    }
+    when (action) {
+      RemoteService.VOLUME_UP -> tv.request("ssap://audio/volumeUp")
+      RemoteService.VOLUME_DOWN -> tv.request("ssap://audio/volumeDown")
+      RemoteService.PLAY -> tv.request("ssap://media.controls/play")
+      RemoteService.PAUSE -> tv.request("ssap://media.controls/pause")
+    }
+  }
   private fun jsonMap(value: JSONObject): Map<String, Any?> = value.keys().asSequence().associateWith { jsonValue(value.opt(it)) }
   private fun jsonValue(value: Any?): Any? = when (value) {
     JSONObject.NULL -> null

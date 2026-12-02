@@ -8,6 +8,11 @@ export function normalizeHost(raw: string, near?: string | null): string | null 
   return /^(\d{1,3}\.){3}\d{1,3}$/.test(host) && host.split('.').every((part) => Number(part) <= 255)
     ? host.split('.').map((part) => String(Number(part))).join('.') : null;
 }
+/** `busy` covers every wait the app is already handling, so it must never read as a failure. */
+export function connectionPhase(state: RemoteState): 'ready' | 'busy' | 'offline' {
+  if (state.state === 'ready') return 'ready';
+  return state.waking || state.state === 'connecting' || state.state === 'pairing' ? 'busy' : 'offline';
+}
 export function connectionLabel(state: RemoteState, t: Translate = english): string {
   if (state.waking) return state.detail ? t('Waking TV · {detail}', { detail: diagnostic(state.detail, t) }) : t('Waking TV…');
   if (state.state === 'pairing') return t('Accept the connection request on your TV');

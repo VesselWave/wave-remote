@@ -1,11 +1,12 @@
 import { useTranslate } from '../i18n/context';
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, FlatList, Image, LayoutAnimation, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { FlatList, Image, LayoutAnimation, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { ActivityIndicator, Button, Icon, IconButton, Searchbar, Text, TouchableRipple } from 'react-native-paper';
 import * as Haptics from 'expo-haptics';
 import { native, type TvApp } from '../../modules/wave-remote';
 import { commands, diagnostic, errorMessage } from '../lib/remote';
 import { request } from '../lib/transport';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { palette, radius } from '../theme';
 import { Sheet, SHEET_END_PADDING } from './Sheet';
 import { useScrollCues } from './ScrollFrame';
@@ -60,8 +61,8 @@ const AppIcon = memo(function AppIcon({ app, size, large }: { app: App; size: nu
 /** Browsing opens apps; the two editing modes take over the list until Done (or Back). */
 type Mode = 'browse' | 'arrange' | 'hide';
 
-export function AppsSheet({ onClose, report, ready, favorites: saved, hidden: savedHidden }: {
-  onClose: () => void; report: (message: string) => void; ready: boolean; favorites: string[]; hidden: string[];
+export function AppsSheet({ onClose, report, ready, connecting, favorites: saved, hidden: savedHidden }: {
+  onClose: () => void; report: (message: string) => void; ready: boolean; connecting: boolean; favorites: string[]; hidden: string[];
 }) {
   const t = useTranslate();
   const [apps, setApps] = useState<App[]>([]);
@@ -87,7 +88,7 @@ export function AppsSheet({ onClose, report, ready, favorites: saved, hidden: sa
   const [hidden, setHidden] = useState(savedHidden);
   const [seenHidden, setSeenHidden] = useState(savedHidden);
   if (seenHidden !== savedHidden) { setSeenHidden(savedHidden); setHidden(savedHidden); }
-  const [reducedMotion, setReducedMotion] = useState(true);
+  const reducedMotion = useReducedMotion();
   /** The sheet's height while browsing; the editing modes keep it, so the sheet doesn't jump on Edit or Done. */
   const [browseHeight, setBrowseHeight] = useState(0);
   const generation = useRef(0);
@@ -96,7 +97,6 @@ export function AppsSheet({ onClose, report, ready, favorites: saved, hidden: sa
   const scroll = useScrollCues(SHEET_END_PADDING);
   const { width, fontScale } = useWindowDimensions();
 
-  useEffect(() => { void AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion); }, []);
   useEffect(() => {
     const token = ++generation.current;
     // A disconnect invalidates the old action's finally block too. Release its
@@ -289,7 +289,8 @@ export function AppsSheet({ onClose, report, ready, favorites: saved, hidden: sa
         keyExtractor={(app) => app.id} keyboardShouldPersistTaps="handled"
         extraData={[favorites, hidden, mode, acting, current, pinned.length]}
         ListHeaderComponent={listHeader} ListFooterComponent={footer} renderItem={renderItem}
-        ListEmptyComponent={!ready ? <View style={styles.empty}><Text>{t('Your TV disconnected. Close this menu and reconnect.')}</Text></View>
+        ListEmptyComponent={!ready && connecting ? <View style={styles.empty}><ActivityIndicator /><Text style={[styles.secondary, styles.center]}>{t('Reconnecting to your TV…')}</Text></View>
+          : !ready ? <View style={styles.empty}><Text>{t('Your TV disconnected. Close this menu and reconnect.')}</Text></View>
           : loading ? <View style={styles.empty}><ActivityIndicator /><Text style={[styles.secondary, styles.center]}>{t('Loading from your TV…')}</Text></View>
           : error ? <View style={styles.empty}><Icon source="wifi-alert" size={36} color={palette.muted} /><Text variant="bodyLarge" style={styles.center}>{diagnostic(error, t)}</Text>
             <Button icon="refresh" onPress={() => { setError(''); setLoading(true); setRetry((value) => value + 1); }} disabled={!ready}>{t('Try again')}</Button></View>
