@@ -55,20 +55,20 @@ export function SettingsSheet({ state, open, onClose, run }: {
             onValueChange={(value) => { const next = { ...state, [setting]: value === 'natural' }; void run(() => native!.preferences(state.touchpad, next.naturalEdge, next.naturalTwoFinger)); }}
             buttons={[{ value: 'traditional', label: t('Traditional'), showSelectedCheck: true, accessibilityLabel: `${group}: ${t('Traditional')}` }, { value: 'natural', label: t('Natural'), showSelectedCheck: true, accessibilityLabel: `${group}: ${t('Natural')}` }]} />}
         </View>)}
-      <Text variant="titleSmall" style={styles.sectionTitle} accessibilityRole="header">Background</Text>
-      <List.Item title="Stay connected" descriptionNumberOfLines={3}
-        description="Keeps the TV connected while the screen is off or you’re in another app, with volume, play and pause in a notification"
+      <Text variant="titleSmall" style={styles.sectionTitle} accessibilityRole="header">{t('Background')}</Text>
+      <List.Item title={t('Stay connected')} descriptionNumberOfLines={3}
+        description={t('Keeps the TV connected while the screen is off or you’re in another app, with volume, play and pause in a notification')}
         accessibilityRole="switch" accessibilityState={{ checked: background }} onPress={toggleBackground}
         right={() => <Toggle value={background} />} style={styles.setting} />
       {/* Always shown: whether Android may cut the background connection is worth knowing before turning it on. */}
-      <Callout title="Unrestricted battery use" granted={!state.batteryRestricted}
+      <Callout title={t('Unrestricted battery use')} granted={!state.batteryRestricted}
         icon={state.batteryRestricted ? 'battery-alert-variant-outline' : 'battery-check-outline'}
-        description={state.batteryRestricted ? 'Battery optimization may close the connection while the screen is off'
-          : 'Battery optimization won’t close the connection'}
+        description={state.batteryRestricted ? t('Battery optimization may close the connection while the screen is off')
+          : t('Battery optimization won’t close the connection')}
         onAllow={() => { void run(() => native!.allowBackground(true)); }} />
       {/* Staying connected works without notifications; they only make the controls visible. */}
-      {background && !state.notifications ? <Callout title="Notifications are off" granted={false} icon="bell-off-outline"
-        description="Staying connected still works, but volume, play and pause can’t appear" onAllow={allowNotifications} /> : null}
+      {background && !state.notifications ? <Callout title={t('Notifications are off')} granted={false} icon="bell-off-outline"
+        description={t('Staying connected still works, but volume, play and pause can’t appear')} onAllow={allowNotifications} /> : null}
       <Divider style={styles.divider} />
       <List.Item title={t('Reconnect')} description={t('Start a fresh connection to this TV')} left={(props) => <List.Icon {...props} icon="refresh" />} onPress={() => { void run(() => native!.reconnect()).then((success) => { if (success) close(); }); }} style={styles.action} />
       <List.Item title={t('Forget this TV')} titleStyle={{ color: palette.danger }} description={t('Remove its saved pairing')} left={(props) => <List.Icon {...props} color={palette.danger} icon="link-off" />} onPress={() => setConfirmForget(true)} style={styles.action} />
@@ -77,11 +77,12 @@ export function SettingsSheet({ state, open, onClose, run }: {
 }
 // A blue card for a permission the background connection uses: Allow while it's missing, a check once granted.
 function Callout({ title, description, icon, granted, onAllow }: { title: string; description: string; icon: string; granted: boolean; onAllow: () => void }) {
+  const t = useTranslate();
   return <View style={styles.callout}>
     <List.Item title={title} description={description} descriptionNumberOfLines={3}
       left={(props) => <List.Icon {...props} color={palette.accentFg} icon={icon} />}
       right={() => granted ? <View style={styles.granted}><Icon source="check-circle" size={24} color={palette.accentFg} /></View>
-        : <Text variant="labelLarge" style={styles.allow}>Allow</Text>}
+        : <Text variant="labelLarge" style={styles.allow}>{t('Allow')}</Text>}
       accessibilityRole={granted ? undefined : 'button'} onPress={granted ? undefined : onAllow} style={styles.calloutItem} />
   </View>;
 }

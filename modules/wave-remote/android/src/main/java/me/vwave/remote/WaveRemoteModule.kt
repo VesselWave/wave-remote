@@ -17,6 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
+import me.vwave.remote.module.R
 
 /** Expo boundary only: pairing, pins, SSAP and wake packets remain in the tested Java engine. */
 class WaveRemoteModule : Module() {
@@ -484,11 +485,12 @@ class WaveRemoteModule : Module() {
     if (!session || !prefs.background()) { RemoteService.stop(); return }
     val ready = tv.isReady && !quietAttempt
     val name = prefs.host()?.let { prefs.label(it) } ?: prefs.name() ?: "LG TV"
+    val res = context().resources
     val text = when {
-      !ready -> "Reconnecting…"
-      muted -> "Muted"
-      volume >= 0 -> "Volume $volume"
-      else -> "Connected"
+      !ready -> res.getString(R.string.wave_status_reconnecting)
+      muted -> res.getString(R.string.wave_status_muted)
+      volume >= 0 -> res.getString(R.string.wave_status_volume, volume)
+      else -> res.getString(R.string.wave_status_connected)
     }
     if (!RemoteService.show(context(), RemoteService.Status(name, text, ready))) session = false
   }

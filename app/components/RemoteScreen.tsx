@@ -41,12 +41,12 @@ export function RemoteScreen({ state, setPanel, power, run }: {
       <RemoteButton label={state.muted ? t('Unmute') : t('Mute')} icon={state.muted ? 'volume-off' : 'volume-high'} color={state.muted ? palette.power : palette.text} disabled={!ready} onPress={() => { void run(() => native!.request('ssap://audio/setMute', { mute: !state.muted })); }} style={styles.weight} />
     </View>
     <View style={styles.controls}>
-      <Rocker label="Volume" up={commands.volumeUp} down={commands.volumeDown} disabled={!ready} />
+      <Rocker volume up={commands.volumeUp} down={commands.volumeDown} disabled={!ready} />
       <View style={styles.shortcuts}>
         <RemoteButton label={t('Apps')} icon="view-grid-outline" caption={t('Apps')} disabled={!ready} onPress={() => setPanel('apps')} style={styles.shortcut} />
         <RemoteButton label={t('Keyboard')} icon="keyboard-outline" caption={t('Keyboard')} disabled={!ready} onPress={() => setPanel('keyboard')} style={styles.shortcut} />
       </View>
-      <Rocker label="Channel" up={commands.channelUp} down={commands.channelDown} disabled={!ready} />
+      <Rocker volume={false} up={commands.channelUp} down={commands.channelDown} disabled={!ready} />
     </View>
     <View style={styles.row}>
       {([['rewind', 'rewind', t('Rewind')], ['play', 'play', t('Play')], ['pause', 'pause', t('Pause')], ['fastForward', 'fast-forward', t('Fast forward')]] as const).map(([command, icon, label]) =>

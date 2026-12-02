@@ -71,8 +71,8 @@ class RemoteService : Service() {
     instance = this
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       getSystemService(NotificationManager::class.java).createNotificationChannel(
-        NotificationChannel(CHANNEL, "TV connection", NotificationManager.IMPORTANCE_LOW).apply {
-          description = "Keeps the TV connected in the background, with volume and playback controls"
+        NotificationChannel(CHANNEL, getString(R.string.wave_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+          description = getString(R.string.wave_channel_description)
           setShowBadge(false)
         })
     }

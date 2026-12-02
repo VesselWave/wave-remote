@@ -82,13 +82,13 @@ export function Dpad({ disabled }: { disabled: boolean }) {
     <View style={styles.dpadRow}><View style={styles.spacer} /><RemoteButton label={t('Down')} icon="chevron-down" repeat={{ key: 'DOWN', pointer: true }} disabled={disabled} style={styles.round} /><View style={styles.spacer} /></View>
   </View>;
 }
-export function Rocker({ label, up, down, disabled }: { label: 'Volume' | 'Channel'; up: string; down: string; disabled: boolean }) {
+export function Rocker({ volume, up, down, disabled }: { volume: boolean; up: string; down: string; disabled: boolean }) {
   const t = useTranslate();
   const styles = makeStyles(useContext(RemoteScaleContext));
   return <View style={[styles.rocker, disabled && styles.disabled]}>
-    <RemoteButton label={t(label === 'Volume' ? 'Volume up' : 'Channel up')} icon={label === 'Volume' ? 'plus' : 'chevron-up'} repeat={{ key: up }} disabled={disabled} rockerEnd="top" style={styles.rockerButton} />
-    <Text style={[styles.rockerLabel, disabled && styles.disabledText]}>{label === 'Volume' ? t('VOL') : t('CH')}</Text>
-    <RemoteButton label={t(label === 'Volume' ? 'Volume down' : 'Channel down')} icon={label === 'Volume' ? 'minus' : 'chevron-down'} repeat={{ key: down }} disabled={disabled} rockerEnd="bottom" style={styles.rockerButton} />
+    <RemoteButton label={t(volume ? 'Volume up' : 'Channel up')} icon={volume ? 'plus' : 'chevron-up'} repeat={{ key: up }} disabled={disabled} rockerEnd="top" style={styles.rockerButton} />
+    <Text style={[styles.rockerLabel, disabled && styles.disabledText]}>{t(volume ? 'VOL' : 'CH')}</Text>
+    <RemoteButton label={t(volume ? 'Volume down' : 'Channel down')} icon={volume ? 'minus' : 'chevron-down'} repeat={{ key: down }} disabled={disabled} rockerEnd="bottom" style={styles.rockerButton} />
   </View>;
 }
 const makeStyles = (scale: number) => StyleSheet.create({

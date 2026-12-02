@@ -8,7 +8,7 @@ import { PaperProvider, Snackbar, ActivityIndicator } from 'react-native-paper';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { theme, palette } from './app/theme';
-import { diagnostic } from './app/lib/remote';
+import { connectionPhase, diagnostic } from './app/lib/remote';
 import { useRemote } from './app/hooks/useRemote';
 import { RemoteScreen, type Panel } from './app/components/RemoteScreen';
 import { SetupScreen } from './app/components/SetupScreen';
@@ -19,7 +19,6 @@ import { FeedbackContext } from './app/components/Sheet';
 import { KeyboardSheet } from './app/components/KeyboardSheet';
 import { TvSheet } from './app/components/TvSheet';
 import { native } from './modules/wave-remote';
-import { connectionPhase } from './app/lib/remote';
 
 function RemoteApp() {
   const t = useTranslate();

@@ -37,6 +37,11 @@ export const russian = {
   "Connected": "Подключено",
   "{detail} · Tap to retry": "{detail} · Нажмите, чтобы повторить",
   "Disconnected · Tap to retry": "Нет связи · Нажмите, чтобы подключиться",
+  "Reconnecting to your TV…": "Переподключение к телевизору…",
+  "Approve the connection on your TV": "Подтвердите подключение на телевизоре",
+  "Waking your TV…": "Включение телевизора…",
+  "Connecting to your TV…": "Подключение к телевизору…",
+  "Open Wave Remote first": "Сначала откройте Wave Remote",
   "Something went wrong. Please try again.": "Произошла ошибка. Попробуйте ещё раз.",
   "Bluetooth wake-up is unavailable. Trying Wake-on-LAN.": "Включение по Bluetooth недоступно. Пробуем включить телевизор по сети.",
   "Install the Android development build to connect to a TV.": "Чтобы подключиться к телевизору, установите сборку для разработки под Android.",
@@ -106,6 +111,17 @@ export const russian = {
   ", current TV": ", выбранный телевизор",
   "Rename {name}": "Переименовать «{name}»",
   "Find another TV or enter its IP address": "Найти другой телевизор или ввести его IP-адрес",
+
+  // Background connection
+  "Background": "Работа в фоне",
+  "Stay connected": "Оставаться на связи",
+  "Keeps the TV connected while the screen is off or you’re in another app, with volume, play and pause in a notification": "Связь с телевизором сохраняется при выключенном экране и в других приложениях, а громкость, воспроизведение и пауза доступны в уведомлении",
+  "Unrestricted battery use": "Без ограничений расхода батареи",
+  "Battery optimization may close the connection while the screen is off": "Оптимизация батареи может разорвать связь при выключенном экране",
+  "Battery optimization won’t close the connection": "Оптимизация батареи не разорвёт связь",
+  "Notifications are off": "Уведомления выключены",
+  "Staying connected still works, but volume, play and pause can’t appear": "Связь сохраняется, но кнопки громкости, воспроизведения и паузы не появятся",
+  "Allow": "Разрешить",
 
   // Keyboard and inputs
   "Type into the focused field on your TV.": "Введите текст в выбранное поле на телевизоре.",
