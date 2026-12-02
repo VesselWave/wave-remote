@@ -1,4 +1,5 @@
 import { russian } from './ru';
+import { ukrainian } from './uk';
 
 /** The English source text doubles as the key. Every catalog translates every message. */
 export type Message = keyof typeof russian;
@@ -13,7 +14,7 @@ const translator = (catalog: Catalog): Translate => (message, values) => format(
 
 export const english: Translate = format;
 /** Created once, so the translation context keeps its identity across renders. */
-export const translators = { en: english, ru: translator(russian) };
+export const translators = { en: english, ru: translator(russian), uk: translator(ukrainian) };
 type Language = keyof typeof translators;
 const supported = (code: string | null): code is Language => code !== null && Object.hasOwn(translators, code);
 
