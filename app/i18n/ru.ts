@@ -53,7 +53,7 @@ export const russian = {
   "Remote settings": "Настройки пульта",
   "Power off": "Выключить телевизор",
   "Wake TV": "Включить телевизор",
-  "Inputs": "Входы",
+  "Inputs": "Источники",
   "Unmute": "Включить звук",
   "Mute": "Выключить звук",
   "Apps": "Приложения",
@@ -136,7 +136,7 @@ export const russian = {
   "Choose what’s on your screen.": "Выберите источник сигнала.",
   "Your TV disconnected. Close this menu and reconnect.": "Связь с телевизором потеряна. Закройте меню и подключитесь снова.",
   "Loading from your TV…": "Загрузка с телевизора…",
-  "No inputs reported": "Телевизор не сообщил о доступных входах",
+  "No inputs reported": "Телевизор не сообщил о доступных источниках",
   "Your TV returned an empty list.": "Телевизор вернул пустой список.",
 
   // Apps, favourites and accessibility
