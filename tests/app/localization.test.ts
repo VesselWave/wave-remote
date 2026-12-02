@@ -3,10 +3,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { english, isMessage, translatorFor, translators } from '../../app/i18n/messages';
 import { russian } from '../../app/i18n/ru';
+import { ukrainian } from '../../app/i18n/uk';
 import { connectionLabel, diagnostic } from '../../app/lib/remote';
 
 const root = join(import.meta.dir, '../..');
-const catalogs = { ru: russian };
+const catalogs = { ru: russian, uk: ukrainian };
 
 test('follows the first supported Android language and defaults to English', () => {
   const select = (...codes: string[]) => translatorFor(codes.map(languageCode => ({ languageCode })));
@@ -15,6 +16,7 @@ test('follows the first supported Android language and defaults to English', () 
   expect(select('fr')).toBe(english);
   expect(select()).toBe(english);
   expect(translatorFor([{ languageCode: null }, { languageCode: 'ru' }])).toBe(translators.ru);
+  expect(select('uk', 'ru')('Pick your TV')).toBe('Виберіть телевізор');
 });
 
 test('preserves all substitutions and leaves inserted device names intact', () => {
