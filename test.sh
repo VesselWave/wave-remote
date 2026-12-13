@@ -6,8 +6,10 @@ mkdir -p .cache out/tests
 JSON=.cache/json-20240303.jar
 JSON_SHA=3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed
 if [[ ! -f "$JSON" ]]; then
+    # Google's Maven Central mirror: repo.maven.apache.org rate-limits shared CI addresses (HTTP 429).
+    # The pinned checksum below verifies the bytes whichever mirror serves them.
     curl --fail --location --silent --show-error \
-        https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$JSON"
+        https://maven-central.storage-download.googleapis.com/maven2/org/json/json/20240303/json-20240303.jar -o "$JSON"
 fi
 echo "$JSON_SHA  $JSON" | sha256sum --check --status || {
     echo 'JSON-java checksum mismatch; remove .cache/json-20240303.jar and retry.' >&2; exit 1;
