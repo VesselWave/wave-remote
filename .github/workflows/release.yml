@@ -20,6 +20,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # test.sh verifies this jar's checksum; caching it keeps CI off Maven Central's rate limit.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/json-20240303.jar
+          key: json-java-20240303-3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed
       - run: bun install --frozen-lockfile
       - name: Type-check, lint, and test
         run: |

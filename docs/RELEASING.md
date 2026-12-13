@@ -117,15 +117,29 @@ The coordinator:
    no website sync Action, data commit or redeployment. Completion requires `/latest.json` to show the version and hash and
    `/download` to redirect to the same-origin R2 APK, whose public bytes are also verified.
 
-Background launch returns `started`, **not published**. The detached Python
-worker retries routine CI/site cache waits without LLM calls. Agents must hand
-back after launch: do not poll, schedule checks, or keep a monitoring agent.
+Background launch returns `started`, **not published**. The worker retries
+routine CI/site cache waits without LLM calls. Agents must hand back after
+launch: do not poll, schedule checks, or keep a monitoring agent.
 Status, blockers and logs live beside the state as `.job.json` and `.log`.
+
+The worker runs as a job of the OS service manager: launchd (`gui/UID/me.vwave.remote.release`,
+under `caffeinate -i` so the Mac does not idle-sleep) or a `systemd-run --user`
+unit on Linux. A plain detached child is not enough: agent hosts clean up every
+process their session started, and two 0.7.5 workers died silently that way.
+The job copies the launching shell's environment. On a Linux host reached only
+over SSH, enable lingering (`loginctl enable-linger`) so the user manager outlives
+the login. Without either service manager, `--background` refuses; run the foreground
+`--apply` in a persistent terminal instead.
+
 There is no automatic notification; keep the machine running. After interruption,
 resume the same state. Foreground `--apply` is available to terminal operators;
 `--timeout` bounds each foreground wait (default 5400 seconds). Exit 3 means
-routine waiting; exit 2 means a blocker. Failed CI stops for repair instead of
-being treated as routine waiting. Completed state is a no-op on resume.
+routine waiting; exit 2 means a blocker. A failed release CI run is rerun
+automatically (failed jobs only, at most twice per release): hosted CI fails
+transiently on registry rate limits and GitHub API errors. Rebuilding is safe
+because nothing is published before the release job's final step, and a job
+that did publish cannot replace its assets. After the reruns, failed CI stops
+for repair. Completed state is a no-op on resume.
 
 Only one Remote coordinator may run at a time. The F-Droid repository is shared
 with VPN: do not run their publishers simultaneously. If a failed deployment or

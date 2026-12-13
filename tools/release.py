@@ -8,7 +8,9 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +21,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 REPO = 'VesselWave/wave-remote'
 PUBLIC_FILES = {'fdroid/downloads.json', 'fdroid/metadata/me.vwave.remote.yml', 'fdroid/metadata/me.vwave.vpn.yml'}
+CI_RERUNS = 2
+SERVICE = 'me.vwave.remote.release'
 spec = importlib.util.spec_from_file_location('verify', ROOT / 'tools/verify-release.py')
 verify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verify)
@@ -156,13 +160,25 @@ def publish_source(state, checkpoint):
     checkpoint()
 
 
-def wait_github(state):
+def wait_github(state, checkpoint=lambda: None):
     runs = json.loads(run('gh', 'run', 'list', '-R', REPO, '--workflow', 'release.yml', '--commit', state['sha'],
-                          '--event', 'push', '--json', 'status,conclusion,url,headBranch', '--limit', '30'))
+                          '--event', 'push', '--json', 'status,conclusion,url,headBranch,databaseId,attempt', '--limit', '30'))
     runs = [r for r in runs if r['headBranch'] == 'v' + state['version']]
     if not runs or runs[0]['status'] != 'completed':
         raise TimeoutError('Signed GitHub release workflow is pending')
-    require(runs[0]['conclusion'] == 'success', 'Release CI failed: ' + runs[0]['url'])
+    latest = runs[0]
+    if latest['conclusion'] != 'success':
+        # A rerun takes a moment to leave the completed state; never rerun the same attempt twice.
+        if state.get('ci_rerun_of') == latest['attempt']:
+            raise TimeoutError('Release CI rerun is starting')
+        reruns = state.get('ci_reruns', 0)
+        # Hosted CI fails transiently (registry rate limits, GitHub API 5xx). A rerun rebuilds and
+        # re-signs; a release job that already published cannot replace its assets and fails again.
+        require(reruns < CI_RERUNS, f'Release CI failed after {reruns} automatic reruns: ' + latest['url'])
+        run('gh', 'run', 'rerun', str(latest['databaseId']), '--failed', '-R', REPO)
+        state.update(ci_reruns=reruns + 1, ci_rerun_of=latest['attempt'])
+        checkpoint()
+        raise TimeoutError(f'Rerunning failed release CI ({reruns + 1}/{CI_RERUNS}): ' + latest['url'])
     with tempfile.TemporaryDirectory(prefix='wave-remote-release-') as folder:
         run('gh', 'release', 'download', 'v' + state['version'], '-R', REPO, '--dir', folder)
         folder = Path(folder)
@@ -224,7 +240,7 @@ def apply(state, path):
         run('bun', 'run', '--cwd', 'site', 'build')
         publish_source(state, checkpoint)
     if not state.get('apk_sha256'):
-        state['apk_sha256'] = wait_github(state)
+        state['apk_sha256'] = wait_github(state, checkpoint)
         checkpoint()
     if not state.get('r2'):
         run(sys.executable, 'tools/publish-r2.py', '--version', state['version'], '--code', str(state['code']), '--sha256', state['apk_sha256'])
@@ -282,19 +298,66 @@ def report(args, status, **extra):
 
 
 def worker(args):
-    with os.fdopen(args.worker_lock, 'a'):
-        while True:
-            try:
-                report(args, 'running')
-                execute(args)
-                report(args, 'complete')
-                return 0
-            except TimeoutError as error:
-                report(args, 'waiting', detail=str(error))
-                time.sleep(20)
-            except Exception as error:
-                report(args, 'needs_agent', detail=str(error))
-                return 2
+    try:
+        with lock():
+            while True:
+                try:
+                    report(args, 'running')
+                    execute(args)
+                    report(args, 'complete')
+                    return 0
+                except TimeoutError as error:
+                    report(args, 'waiting', detail=str(error))
+                    time.sleep(20)
+                except Exception as error:
+                    report(args, 'needs_agent', detail=str(error))
+                    return 2
+    except ValueError as error:  # Another publisher took the lock between launch and start.
+        report(args, 'needs_agent', detail=str(error))
+        return 2
+
+
+def service_command(command, log):
+    """Wrap the worker as a job of the OS service manager rather than a child of this process.
+
+    Agent hosts and terminal apps clean up every process their session started, including
+    setsid/double-forked ones, which silently killed workers mid-release. A launchd or
+    systemd user job is never part of the launching app's process tree.
+    """
+    environment = {name: value for name, value in os.environ.items() if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name)}
+    if sys.platform == 'darwin':
+        domain = f'gui/{os.getuid()}'
+        # caffeinate keeps the Mac from idle-sleeping through CI and cache waits.
+        job = {'Label': SERVICE, 'ProgramArguments': ['/usr/bin/caffeinate', '-i', *command],
+               'WorkingDirectory': str(ROOT), 'StandardOutPath': str(log), 'StandardErrorPath': str(log),
+               'EnvironmentVariables': environment, 'RunAtLoad': True, 'KeepAlive': False,
+               'AbandonProcessGroup': True}
+        return domain, job
+    require(shutil.which('systemd-run') is not None,
+            'Background releases need launchd or systemd --user; run the foreground --apply in a persistent terminal')
+    unit = f'wave-remote-release-{int(time.time())}'
+    return unit, ['systemd-run', '--user', '--unit', unit, '--collect', '--quiet', '--working-directory', str(ROOT),
+                  '--property', f'StandardOutput=append:{log}', '--property', f'StandardError=append:{log}',
+                  *[f'--setenv={name}' for name in sorted(environment)], '--', *command]
+
+
+def launch_worker(command, log):
+    target, job = service_command(command, log)
+    if isinstance(job, list):
+        subprocess.run(job, check=True)
+        return target
+    # A finished worker stays loaded under its label; unload it before loading the new one.
+    if subprocess.run(['launchctl', 'print', f'{target}/{SERVICE}'], capture_output=True).returncode == 0:
+        subprocess.run(['launchctl', 'bootout', f'{target}/{SERVICE}'], check=True)
+    # The job carries this shell's environment (PATH, SDK and service credentials): keep it private and brief.
+    descriptor, path = tempfile.mkstemp(prefix='release-job-', suffix='.plist', dir=ROOT / '.release-state')
+    try:
+        with os.fdopen(descriptor, 'wb') as handle:
+            plistlib.dump(job, handle)
+        subprocess.run(['launchctl', 'bootstrap', target, path], check=True)
+    finally:
+        os.unlink(path)
+    return f'{target}/{SERVICE}'
 
 
 def main():
@@ -305,34 +368,38 @@ def main():
     parser.add_argument('--background', action='store_true')
     parser.add_argument('--status', action='store_true')
     parser.add_argument('--timeout', type=int, default=5400)
-    parser.add_argument('--worker-lock', type=int, help=argparse.SUPPRESS)
+    parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     args.state = (args.state or default_state(args.version, args.status)).resolve()
     if args.status:
-        value = json.loads(args.state.with_suffix('.job.json').read_text())
-        if value['status'] in ('running', 'waiting'):
+        job = args.state.with_suffix('.job.json')
+        value = json.loads(job.read_text())
+        if value['status'] == 'starting' and time.time() - job.stat().st_mtime > 60:
+            value.update(status='needs_agent', detail='Worker did not start; read the log, then resume the same state')
+        elif value['status'] in ('running', 'waiting'):
             try:
                 os.kill(value['pid'], 0)
             except ProcessLookupError:
                 value.update(status='needs_agent', detail='Worker stopped; resume the same state')
         print(json.dumps(value))
         return 0
-    if args.worker_lock is not None:
+    if args.worker:
         return worker(args)
-    with lock() as handle:
-        if args.background:
-            require(args.apply and args.state.exists(), 'Review an existing plan before --apply --background')
-            state = json.loads(args.state.read_text())
-            require(state['root'] == str(ROOT) and (not args.version or args.version == state['version']), 'Background plan does not match checkout/version')
-            log = args.state.with_suffix('.log')
-            with log.open('a') as output:
-                command = [sys.executable, str(Path(__file__).resolve()), '--state', str(args.state), '--apply',
-                           '--timeout', str(args.timeout), '--worker-lock', str(handle.fileno())]
-                process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=output,
-                                           stderr=subprocess.STDOUT, start_new_session=True, pass_fds=(handle.fileno(),))
-            print(json.dumps({'status': 'started', 'pid': process.pid, 'log': str(log),
-                              'action': 'Hand back. Worker handles CI and cache waits; read --status only when requested.'}))
-            return 0
+    if args.background:
+        require(args.apply and args.state.exists(), 'Review an existing plan before --apply --background')
+        state = json.loads(args.state.read_text())
+        require(state['root'] == str(ROOT) and (not args.version or args.version == state['version']), 'Background plan does not match checkout/version')
+        with lock():
+            pass  # Refuse to launch beside a running publisher; the worker takes the lock itself.
+        log = args.state.with_suffix('.log')
+        command = [sys.executable, str(Path(__file__).resolve()), '--state', str(args.state), '--apply',
+                   '--timeout', str(args.timeout), '--worker']
+        report(args, 'starting', log=str(log))
+        service = launch_worker(command, log)
+        print(json.dumps({'status': 'started', 'service': service, 'log': str(log),
+                          'action': 'Hand back. Worker handles CI and cache waits; read --status only when requested.'}))
+        return 0
+    with lock():
         if not args.state.exists():
             require(not args.apply, 'Plan and review before applying')
             save(args.state, plan(args))

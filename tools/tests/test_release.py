@@ -149,10 +149,52 @@ class CoordinatorTests(unittest.TestCase):
         with patch.object(release, 'run', return_value='[]'):
             with self.assertRaises(TimeoutError):
                 release.wait_github(state)
-        run = {'status': 'completed', 'conclusion': 'failure', 'url': 'https://example.test/run', 'headBranch': 'v0.6.9'}
-        with patch.object(release, 'run', return_value=json.dumps([run])):
-            with self.assertRaises(ValueError):
+        failed = {'status': 'completed', 'conclusion': 'failure', 'url': 'https://example.test/run',
+                  'headBranch': 'v0.6.9', 'databaseId': 42, 'attempt': 1}
+        calls = []
+
+        def gh(*args):
+            calls.append(args)
+            return json.dumps([failed]) if args[1] == 'run' and args[2] == 'list' else ''
+
+        saves = []
+        with patch.object(release, 'run', side_effect=gh):
+            # A transient failure is rerun and reported as waiting, not as a blocker.
+            with self.assertRaises(TimeoutError):
+                release.wait_github(state, lambda: saves.append(dict(state)))
+            self.assertEqual(calls[-1], ('gh', 'run', 'rerun', '42', '--failed', '-R', release.REPO))
+            self.assertEqual(saves[-1]['ci_reruns'], 1)
+            # The rerun has not started yet: the same failed attempt must not be rerun again.
+            calls.clear()
+            with self.assertRaises(TimeoutError):
                 release.wait_github(state)
+            self.assertNotIn('rerun', [args[2] for args in calls])
+            failed['attempt'] = 2
+            with self.assertRaises(TimeoutError):
+                release.wait_github(state)
+            # After the automatic reruns are spent, a failure stops for repair.
+            failed['attempt'] = 3
+            with self.assertRaisesRegex(ValueError, 'after 2 automatic reruns'):
+                release.wait_github(state)
+
+    def test_background_worker_is_a_service_job_not_a_child(self):
+        command = ['python3', 'tools/release.py', '--worker']
+        log = Path('/state/remote.log')
+        with patch.object(release.sys, 'platform', 'darwin'), patch.dict(release.os.environ, {'PATH': '/bin', 'BASH_FUNC_x%%': '() {'}, clear=True):
+            domain, job = release.service_command(command, log)
+        self.assertEqual(domain, f'gui/{release.os.getuid()}')
+        self.assertEqual(job['ProgramArguments'], ['/usr/bin/caffeinate', '-i', *command])
+        self.assertEqual(job['EnvironmentVariables'], {'PATH': '/bin'})
+        self.assertFalse(job['KeepAlive'])
+        with patch.object(release.sys, 'platform', 'linux'), patch.object(release.shutil, 'which', return_value='/usr/bin/systemd-run'), \
+                patch.dict(release.os.environ, {'PATH': '/bin'}, clear=True):
+            unit, argv = release.service_command(command, log)
+        self.assertEqual(argv[:3], ['systemd-run', '--user', '--unit'])
+        self.assertIn('--setenv=PATH', argv)
+        self.assertEqual(argv[argv.index('--') + 1:], command)
+        with patch.object(release.sys, 'platform', 'linux'), patch.object(release.shutil, 'which', return_value=None):
+            with self.assertRaisesRegex(ValueError, 'foreground --apply'):
+                release.service_command(command, log)
 
     def test_distribution_resume_skips_verified_steps(self):
         state = {'sha': self.command('git', 'rev-parse', 'HEAD'), 'version': '0.6.9', 'code': 10021,
