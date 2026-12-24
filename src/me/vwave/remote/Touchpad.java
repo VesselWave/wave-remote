@@ -26,13 +26,10 @@ final class Touchpad extends View {
     }
 
     /**
-     * Pointer units per dp of finger travel at slow speed; faster swipes accelerate up to
-     * {@link #MAX_GAIN}. Measured on a webOS 24 TV: a full-width slow swipe crosses about half the screen.
+     * Pointer units per dp of finger travel. The TV accelerates fast movement itself, from 1 screen
+     * pixel per unit up to about 2.5 (measured on webOS 26), so accelerating here too would overshoot.
      */
-    private static final float BASE_GAIN = 2.4f;
-    private static final float MAX_GAIN = 6f;
-    /** Finger speed (dp/ms) at which acceleration reaches MAX_GAIN. */
-    private static final float FAST = 2.5f;
+    private static final float GAIN = 2.4f;
     /**
      * The TV treats every scroll frame as one wheel notch whatever its dx/dy (measured on webOS 24),
      * so send one notch per this many dp of scroll travel.
@@ -57,7 +54,7 @@ final class Touchpad extends View {
     private String moveHint, scrollHint, shortMoveHint, shortTapHint, shortScrollHint;
 
     private float lastX, lastY, downX, downY, touchX = -1, touchY;
-    private long downTime, lastTime;
+    private long downTime;
     private boolean moved, scrolling, scrollStrip;
     private float pendX, pendY, pendScrollX, pendScrollY;
     private boolean flushPosted;
@@ -173,7 +170,7 @@ final class Touchpad extends View {
                 pendScrollX = pendScrollY = 0;
                 downX = lastX = e.getX();
                 downY = lastY = e.getY();
-                downTime = lastTime = now;
+                downTime = now;
                 moved = false;
                 // A generous hit area around the line; keep this mode for the whole gesture.
                 scrollStrip = lastX >= getWidth() - SCROLL_AREA_DP * density;
@@ -196,20 +193,16 @@ final class Touchpad extends View {
                 float y = e.getPointerCount() > 1 ? centroidY(e) : e.getY();
                 if (!moved && Math.hypot(e.getX() - downX, e.getY() - downY) > slop) moved = true;
                 float dx = (x - lastX) / density, dy = (y - lastY) / density;
-                long dt = Math.max(1, now - lastTime);
                 lastX = x;
                 lastY = y;
-                lastTime = now;
                 setTouch(e.getX(), e.getY());
                 if (!moved) return true;
                 if (scrolling) {
                     if (!scrollStrip) pendScrollX += dx;
                     pendScrollY += dy;
                 } else {
-                    float speed = (float) Math.hypot(dx, dy) / dt;
-                    float gain = BASE_GAIN + (MAX_GAIN - BASE_GAIN) * Math.min(1f, speed / FAST);
-                    pendX += dx * gain;
-                    pendY += dy * gain;
+                    pendX += dx * GAIN;
+                    pendY += dy * GAIN;
                 }
                 if (!flushPosted) {
                     flushPosted = true;

@@ -70,9 +70,11 @@ public final class ProtocolTest {
         Thread.sleep(800);
         String mock = new String(java.nio.file.Files.readAllBytes(log)).substring((int) logStart);
         for (String f : new String[] {"type:button\\nname:UP", "type:button\\nname:ENTER", "type:button\\nname:BACK",
-                "type:move\\ndx:40\\ndy:-25\\ndown:0", "type:click", "type:scroll\\ndx:0\\ndy:12"}) {
+                "type:click", "type:scroll\\ndx:0\\ndy:12"}) {
             check("pointer frame " + f.replace("\\n", " "), mock.contains(f));
         }
+        check("movement arrives in full before the click", moved(mock.substring(0, mock.indexOf("type:click")), "dx") == 40
+                && moved(mock.substring(0, mock.indexOf("type:click")), "dy") == -25);
         check("registerDevice sent {type:ThinQ, address}", mock.contains("asc/registerDevice")
                 && mock.contains("\"address\": \"" + prefs.wakeAddress() + "\"") && mock.contains("\"type\": \"ThinQ\""));
 
@@ -149,6 +151,7 @@ public final class ProtocolTest {
         CompletableFuture<JSONObject> reset = new CompletableFuture<>();
         main(() -> tv.request("ssap://mock/pointerSocket", new JSONObject().put("mode", "answer"), (p, e) -> reset.complete(p)));
         reset.get(3, TimeUnit.SECONDS);
+        answerSsdp(tv, false);
         main(tv::disconnect);
         expect("state:DISCONNECTED");
 
@@ -161,14 +164,22 @@ public final class ProtocolTest {
         String probes = new String(java.nio.file.Files.readAllBytes(log)).substring((int) beforeProbe);
         check("identity probes send no client key", !probes.contains("client-key") && !probes.contains("register"));
 
-        long cachedStart = System.nanoTime();
-        check("cached IP resolves by direct stable identity", host.equals(Net.findPaired(new Context(),
+        check("hello names the TV", "mock-tv".equals(Tv.helloUuid(host, prefs.certPin(), 1500)));
+        check("hello refuses another certificate", Tv.helloUuid(host, "00".repeat(32), 1500) == null);
+        check("cached IP resolves by its identity alone", host.equals(Net.findPaired(new Context(),
                 host, prefs.certPin(), "uuid:mock-tv", null, "Mock LG TV", 1500)));
-        check("cached IP skips the full discovery wait", TimeUnit.NANOSECONDS.toMillis(
-                System.nanoTime() - cachedStart) < 2400);
+        String cached = new String(java.nio.file.Files.readAllBytes(log)).substring((int) beforeProbe);
+        check("cached IP needs no search and no client key", !cached.contains("\"ssdp\"")
+                && !cached.contains("client-key") && !cached.contains("register"));
 
-        check("cached address with another identity is rejected", Net.findPaired(new Context(),
+        check("cached address with another identity is rejected, even unseen by the search", Net.findPaired(new Context(),
                 host, prefs.certPin(), "uuid:another-tv", null, "Mock LG TV", 1500) == null);
+
+        main(tv::connect);
+        expect("state:READY");
+        answerSsdp(tv, true);
+        main(tv::disconnect);
+        expect("state:DISCONNECTED");
 
         // Two real TV endpoints can share LG's factory certificate. A stale address must not
         // win just because its TLS handshake succeeds. Both aliases below serve the same pin.
@@ -203,6 +214,20 @@ public final class ProtocolTest {
     }
 
     static void main(Runnable r) { new android.os.Handler(null).post(r); }
+
+    static void answerSsdp(Tv tv, boolean answer) throws Exception {
+        CompletableFuture<JSONObject> done = new CompletableFuture<>();
+        main(() -> tv.request("ssap://mock/ssdp", new JSONObject().put("answer", answer), (p, e) -> done.complete(p)));
+        done.get(3, TimeUnit.SECONDS);
+    }
+
+    /** Total of one axis over all pointer moves in the mock's log. */
+    static int moved(String mock, String axis) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("type:move[^\"]*" + axis + ":(-?\\d+)").matcher(mock);
+        int sum = 0;
+        while (m.find()) sum += Integer.parseInt(m.group(1));
+        return sum;
+    }
 
     static boolean refusesResource(String url, String host, String pin) {
         try { Tv.fetchResource(url, host, pin); return false; } catch (java.io.IOException e) { return true; }

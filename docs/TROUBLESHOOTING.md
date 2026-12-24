@@ -9,4 +9,4 @@
 | Disconnects with the screen off | In Remote settings → Background, turn on Stay connected and allow background battery use. Some phone makers add their own battery limits on top of Android's; allow the app there too. |
 | Keyboard does nothing | Select a text field on the TV first. |
 
-Tested with an LG 65UT7570PUB (webOS 24) and a Pixel 7. Android TV, Samsung, Roku and infrared aren't supported.
+Tested with an LG 65UT7570PUB (webOS 24 and 26) and a Pixel 7. Android TV, Samsung, Roku and infrared aren't supported.

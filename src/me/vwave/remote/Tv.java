@@ -18,7 +18,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.net.SocketFactory;
@@ -27,7 +31,7 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
 /**
- * webOS "second screen" (SSAP) client, modelled on the flow observed in LG ThinQ 5.2.12500
+ * webOS "second screen" (SSAP) client, modelled on the flow observed in LG ThinQ 5.2.12500 and 5.2.16232
  * (com.connectsdk3.service.webos.WebOSTVServiceSocketClient). See NOTICE.md for research provenance.
  */
 final class Tv {
@@ -74,6 +78,16 @@ final class Tv {
     private State state = State.DISCONNECTED;
     private int registerId;
     private boolean turningOff;
+    private final PointerMotion motion = new PointerMotion(new HeldKey.Scheduler() {
+        @Override public long now() { return System.nanoTime() / 1_000_000; }
+        @Override public void post(Runnable task, long delayMs) { main.postDelayed(task, delayMs); }
+        @Override public void remove(Runnable task) { main.removeCallbacks(task); }
+    }, new PointerMotion.Sink() {
+        @Override public void move(int dx, int dy) {
+            pointerSend("type:move\ndx:" + dx + "\ndy:" + dy + "\ndown:0\n\n");
+        }
+        @Override public void click() { pointerSend("type:click\n\n"); }
+    });
     private boolean checkingConnection;
 
     private final Runnable keepalive = new Runnable() {
@@ -338,14 +352,14 @@ final class Tv {
         pointerSend("type:button\nname:" + name + "\n\n");
     }
 
-    /** Moves the TV's pointer by a relative amount, roughly in TV screen pixels. */
+    /** Moves the TV's pointer by a relative amount. The TV accelerates larger steps itself. */
     void move(int dx, int dy) {
-        pointerSend("type:move\ndx:" + dx + "\ndy:" + dy + "\ndown:0\n\n");
+        motion.move(dx, dy);
     }
 
     /** Clicks at the pointer position. */
     void click() {
-        pointerSend("type:click\n\n");
+        motion.click();
     }
 
     void scroll(int dx, int dy) {
@@ -426,6 +440,7 @@ final class Tv {
     }
 
     private void closePointer() {
+        motion.clear();
         if (pointer != null) pointer.close();
         pointer = null;
         pointerRequested = false;
@@ -510,6 +525,48 @@ final class Tv {
             }
         } finally {
             c.disconnect();
+        }
+    }
+
+    /**
+     * The device UUID the TV with certificate {@code pin} gives in answer to "hello", or null. It is
+     * the UDN of the TV's SSDP description without "uuid:". ThinQ checks it on every connection too.
+     * Sends no pairing key and shows nothing on the TV. Blocks; call from a background thread.
+     */
+    static String helloUuid(String host, String pin, int timeoutMs) {
+        if (pin == null) return null;
+        CompletableFuture<String> uuid = new CompletableFuture<>();
+        final WebSocket[] self = new WebSocket[1];
+        self[0] = new WebSocket(host, SECURE_PORT, "/", tlsFactory(new PinningTrust(pin)), new WebSocket.Listener() {
+            @Override public void onOpen() {
+                self[0].send("{\"type\":\"hello\",\"id\":1,\"payload\":{}}");
+            }
+
+            @Override public void onMessage(String text) {
+                try {
+                    JSONObject msg = new JSONObject(text);
+                    JSONObject payload = msg.optJSONObject("payload");
+                    String id = payload != null ? payload.optString("deviceUUID") : "";
+                    uuid.complete("hello".equals(msg.optString("type")) && !id.isEmpty() ? id : null);
+                } catch (JSONException e) {
+                    uuid.complete(null);
+                }
+            }
+
+            @Override public void onClose(Exception cause) {
+                uuid.complete(null);
+            }
+        });
+        self[0].connect();
+        try {
+            return uuid.get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException | ExecutionException e) {
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } finally {
+            self[0].close();
         }
     }
 

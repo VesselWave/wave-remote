@@ -5,7 +5,7 @@ sponsored by, or endorsed by LG Electronics. LG, LG ThinQ, and webOS are tradema
 of their respective owners.
 
 The local protocol was worked out through interoperability research on LG ThinQ
-5.2.12500; implementation notes are in [docs/PROTOCOL.md](docs/PROTOCOL.md). No ThinQ
+5.2.12500 and 5.2.16232; implementation notes are in [docs/PROTOCOL.md](docs/PROTOCOL.md). No ThinQ
 APK, decompiled code or research material is distributed here.
 
 `Tv.Manifest` reproduces, field for field, the registration manifest ThinQ sends

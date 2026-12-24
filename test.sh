@@ -16,8 +16,9 @@ echo "$JSON_SHA  $JSON" | sha256sum --check --status || {
 }
 find tests/stubs tests/test -name '*.java' | sort > out/test-sources.txt
 javac --release 11 -cp "$JSON" -d out/tests @out/test-sources.txt \
-    src/me/vwave/remote/{HeldKey,Tv,WebSocket,Prefs,Net}.java
+    src/me/vwave/remote/{HeldKey,PointerMotion,Tv,WebSocket,Prefs,Net}.java
 java -cp "out/tests:$JSON" me.vwave.remote.HeldKeyTest
+java -cp "out/tests:$JSON" me.vwave.remote.PointerMotionTest
 java -cp "out/tests:$JSON" me.vwave.remote.PrefsTest
 java -cp "out/tests:$JSON" me.vwave.remote.WebSocketTest
 python3 tests/run_protocol.py

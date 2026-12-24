@@ -1,7 +1,7 @@
 # Local webOS protocol
 
 Notes on the local protocol Wave Remote speaks, worked out against an LG 65UT7570PUB
-(webOS 24, firmware 33.31.75). This isn't an official LG specification, and other
+(webOS 24, firmware 33.31.75, then webOS 26, firmware 43.22.79). This isn't an official LG specification, and other
 models and firmware may differ.
 
 ## Connection and pairing
@@ -13,10 +13,15 @@ is persisted after successful registration and checked on later connections.
 The app does not implement ThinQ's additional vendor verification exchange.
 
 Registration sends the saved `client-key`, when available, and the signed
-“LG Mobile” manifest observed in ThinQ 5.2.12500. First pairing uses the TV's
+“LG Mobile” manifest observed in ThinQ 5.2.12500 and unchanged in 5.2.16232. First pairing uses the TV's
 on-screen prompt. A successful `registered` response supplies the client key.
 A rejected stored key is cleared so the next attempt can pair again.
 The registration signature is public protocol data, distinct from APK signing.
+
+Before registering, a client may send `{"type": "hello", "id": 1, "payload": {}}`.
+The reply's `deviceUUID` is the UDN of the SSDP description without `uuid:`. It needs
+no client key and shows nothing on the TV, so the app uses it, over the pinned
+certificate, to check that a saved address still belongs to the paired TV.
 
 ## Commands and pointer socket
 
@@ -27,9 +32,15 @@ The registration signature is public protocol data, distinct from APK signing.
 | App list | `ssap://com.webos.applicationManager/listLaunchPoints` |
 | Foreground app | `ssap://com.webos.applicationManager/getForegroundAppInfo` (`appId`) |
 | Pointer socket | `ssap://com.webos.service.networkinput/getPointerInputSocket` |
+| Type text | `ssap://com.webos.service.ime/insertText` (`text`, `replace`) |
+| Enter key | `ssap://com.webos.service.ime/sendEnterKey` |
 | Power state | `ssap://com.webos.service.tvpower/power/getPowerState` |
 | Power off | `ssap://system/turnOff` |
 | Network MAC addresses | `ssap://com.webos.service.connectionmanager/getinfo` |
+
+`replace` in `insertText` must be a boolean. webOS 26 neither answers nor inserts
+anything when it is a number. `false` inserts at the cursor and `true` replaces the
+field's text. With no text field focused, the TV still reports success.
 
 Launch points carry `icon` (about 80 px), `largeIcon` (about 130 px) and an
 `iconColor` to place them on. On webOS 24 the icon URLs are
@@ -45,14 +56,25 @@ Movement uses `type:move` with `dx`, `dy`, and `down:0`; click uses `type:click`
 scroll uses `type:scroll` with `dx` and `dy`.
 
 On the tested TV, each scroll frame represents a wheel notch regardless of the
-numeric magnitude; negative `dy` scrolls down. Opening a new pointer socket resets
-the TV cursor to the screen center. D-pad controls continue to send arrow buttons
+numeric magnitude; negative `dy` scrolls down. On webOS 24 opening a new pointer socket
+reset the TV cursor to the screen center; on webOS 26 it stays where it was. D-pad controls continue to send arrow buttons
 rather than pointer movement.
+
+webOS 26 accelerates each `move` frame per axis, in 1080p screen pixels:
+
+| Units | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 | 14 | 16 and more |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pixels | 1 | 2 | 4 | 6 | 8 | 11 | 16 | 22 | 29 | 36 | about 39 |
+
+Of `move` frames sent together only one counts; 2 ms apart, all do. Scroll and button
+frames are never dropped. `PointerMotion` therefore splits travel into steps of at most
+15 units, 3 ms apart. This curve wasn't measured on webOS 24.
 
 ## Discovery and wake-up
 
 SSDP searches use `urn:lge-com:service:webos-second-screen:1`. Device descriptions
 are HTTP XML and include a friendly name and, on supported TVs, `bluetoothMac`.
+webOS 26 answers only multicast searches, not ones sent to the TV's own address.
 
 Wake-on-LAN uses six `FF` bytes followed by sixteen repetitions of the target MAC,
 sent three times to UDP port 9, both to the TV's saved address and broadcast targets.
@@ -64,7 +86,8 @@ The app advertises manufacturer ID **0x00C4**, with payload
 `phoneAddr[6] | 0x07 | 0x00 | tvBtMac[6]`, and service UUID
 `0000feba-0000-1000-8000-00805f9b34fb`. It advertises only; it does not scan.
 
-On that TV, Wake-on-LAN wakes it in about four seconds and BLE alone in about seven.
+On that TV, Wake-on-LAN wakes it in about four seconds. BLE alone took about seven on
+webOS 24 and four on webOS 26.
 Both depend on TV standby settings and supported hardware.
 
 ## Standby detection

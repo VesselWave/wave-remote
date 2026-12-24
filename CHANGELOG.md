@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Fixes for TVs updated to webOS 26:
+
+- The keyboard types into the TV's text fields again. webOS 26 ignored the app's text without an error.
+- Fast touchpad swipes move the pointer as far as they should. The TV cuts off large movements, so a quick flick used to travel less than a slow drag.
+- Reconnects in about a second again when the TV kept its IP address, instead of searching the network every time.
+
 ## 0.7.5 — 2026-12-11
 
 - Ukrainian and Russian translations, including the background notification and TalkBack labels. The app follows your Android language and falls back to English; on Android 13 and later you can also pick a language for Wave Remote alone in the system settings.

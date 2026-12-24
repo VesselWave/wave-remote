@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Mock webOS TV for testing Wave Remote: SSAP over wss://:3001, pointer socket, app icons, SSDP responder.
 
-Implements the protocol as observed statically in LG ThinQ 5.2.12500 (see NOTICE.md).
+Implements the protocol as observed statically in LG ThinQ 5.2.12500 and 5.2.16232 (see NOTICE.md),
+with the stricter behaviour measured on a webOS 26 TV.
 Every message is logged as one JSON line so tests can assert on it.
 """
 import asyncio, base64, hashlib, json, os, socket, ssl, struct, subprocess, sys, time, zlib
@@ -10,11 +11,14 @@ HOST_IP = sys.argv[1] if len(sys.argv) > 1 else "0.0.0.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CERT, KEY = os.path.join(HERE, "mock_tv.crt"), os.path.join(HERE, "mock_tv.key")
 CLIENT_KEY = "mock-client-key-0001"
+UUID = "mock-tv"
 LOG = open(os.path.join(HERE, "mock_tv.log"), "a", buffering=1)
 
 state = {"volume": 12, "muted": False, "input": "HDMI_1", "app": "com.webos.app.home"}
 # Test hook (ssap://mock/pointerSocket): "answer", "ignore", or seconds to wait before answering.
 pointer_mode = {"mode": "answer"}
+# Test hook (ssap://mock/ssdp): webOS 26 ignores searches sent to its own address.
+ssdp_mode = {"answer": True}
 subs = []  # (writer, id) for audio/getVolume
 
 
@@ -138,7 +142,9 @@ async def handle_control(reader, writer, peer):
             "manifest.permissions": len(msg["payload"]["manifest"].get("permissions", []))}})
         mid, uri, p = msg.get("id"), msg.get("uri", ""), msg.get("payload") or {}
         t = msg.get("type")
-        if t == "register":
+        if t == "hello":
+            send(writer, {"type": "hello", "id": mid, "payload": {"deviceUUID": UUID}})
+        elif t == "register":
             if p.get("client-key") != CLIENT_KEY:
                 send(writer, {"type": "response", "id": mid, "payload": {"pairingType": "PROMPT", "returnValue": True}})
                 await writer.drain()
@@ -172,6 +178,8 @@ async def handle_control(reader, writer, peer):
             send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True, "id": state["app"]}})
         elif uri == "ssap://com.webos.applicationManager/getForegroundAppInfo":
             send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True, "appId": state["app"]}})
+        elif uri == "ssap://com.webos.service.ime/insertText" and not isinstance(p.get("replace", False), bool):
+            continue  # webOS 26 never answers a number here, and inserts nothing
         elif uri == "ssap://mock/silent":
             send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True}})
             silent = True
@@ -180,6 +188,9 @@ async def handle_control(reader, writer, peer):
             return
         elif uri == "ssap://mock/pointerSocket":
             pointer_mode["mode"] = p.get("mode", "answer")
+            send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True}})
+        elif uri == "ssap://mock/ssdp":
+            ssdp_mode["answer"] = p.get("answer", True)
             send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True}})
         elif uri == "ssap://com.webos.service.networkinput/getPointerInputSocket":
             mode = pointer_mode["mode"]
@@ -241,6 +252,8 @@ class Ssdp(asyncio.DatagramProtocol):
     def datagram_received(self, data, addr):
         if b"M-SEARCH" in data and b"webos-second-screen" in data:
             log("ssdp", peer=addr[0])
+            if not ssdp_mode["answer"]:
+                return
             ip = HOST_IP if HOST_IP != "0.0.0.0" else socket.gethostbyname(socket.gethostname())
             self.t.sendto((f"HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nLOCATION: http://{ip}:1990/desc.xml\r\n"
                            "ST: urn:lge-com:service:webos-second-screen:1\r\nSERVER: WebOS/4.1.0 UPnP/1.0\r\n\r\n").encode(), addr)
@@ -249,7 +262,7 @@ class Ssdp(asyncio.DatagramProtocol):
 async def desc(reader, writer):
     await reader.readuntil(b"\r\n\r\n")
     body = (b"<root><device><friendlyName>[LG] Mock LG TV</friendlyName>"
-            b"<bluetoothMac>a8:23:fe:00:00:03</bluetoothMac><UDN>uuid:mock-tv</UDN></device></root>")
+            b"<bluetoothMac>a8:23:fe:00:00:03</bluetoothMac><UDN>uuid:" + UUID.encode() + b"</UDN></device></root>")
     writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
     await writer.drain()
     writer.close()

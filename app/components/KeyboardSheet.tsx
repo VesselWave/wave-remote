@@ -3,7 +3,7 @@ import { request } from '../lib/transport';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, HelperText, TextInput } from 'react-native-paper';
-import { errorMessage } from '../lib/remote';
+import { errorMessage, textInsertion } from '../lib/remote';
 import { Sheet } from './Sheet';
 
 export function KeyboardSheet({ open, ready, connecting, onClose }: { open: boolean; ready: boolean; connecting: boolean; onClose: () => void }) {
@@ -20,7 +20,7 @@ export function KeyboardSheet({ open, ready, connecting, onClose }: { open: bool
     let remaining = text;
     try {
       if (remaining) {
-        await request('ssap://com.webos.service.ime/insertText', { text: remaining, replace: 0 });
+        await request('ssap://com.webos.service.ime/insertText', textInsertion(remaining));
         remaining = ''; if (mounted.current) setText('');
       }
       if (!mounted.current) return;

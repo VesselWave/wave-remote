@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { connectionLabel, connectionPhase, normalizeHost } from '../../app/lib/remote';
+import { connectionLabel, connectionPhase, normalizeHost, textInsertion } from '../../app/lib/remote';
 import type { RemoteState } from '../../modules/wave-remote';
 
 const disconnected: RemoteState = {
@@ -24,6 +24,11 @@ describe('manual connection addresses', () => {
     for (const host of ['', '.256', '.-1', '256.1.2.3', '192.168.1', '1.2.3.4:3001', 'http://1.2.3.4', '1.2.3.4/path', '1.2.3.-1', '1.2.3.4\nextra']) {
       expect(normalizeHost(host)).toBeNull();
     }
+  });
+});
+describe('typing on the TV', () => {
+  test('sends a boolean replace, which webOS 26 requires, and leaves the text as typed', () => {
+    expect(textInsertion('Їжак 🙂\n')).toEqual({ text: 'Їжак 🙂\n', replace: false });
   });
 });
 describe('connection feedback', () => {

@@ -39,3 +39,7 @@ export const commands = {
   inputs: 'ssap://tv/getExternalInputList', apps: 'ssap://com.webos.applicationManager/listLaunchPoints',
   foregroundApp: 'ssap://com.webos.applicationManager/getForegroundAppInfo',
 };
+/** Inserts at the cursor. `replace` must be a boolean: webOS 26 never answers a request with a number there. */
+export function textInsertion(text: string): { text: string; replace: boolean } {
+  return { text, replace: false };
+}
