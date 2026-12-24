@@ -126,7 +126,11 @@ The worker runs as a job of the OS service manager: launchd (`gui/UID/me.vwave.r
 under `caffeinate -i` so the Mac does not idle-sleep) or a `systemd-run --user`
 unit on Linux. A plain detached child is not enough: agent hosts clean up every
 process their session started, and two 0.7.5 workers died silently that way.
-The job copies the launching shell's environment. On a Linux host reached only
+The job gets only the variables the release tools need (`WORKER_ENVIRONMENT` in
+`tools/release.py`). T3 Code finds an agent's processes by markers in their environment:
+the 0.7.6 worker had inherited them and was killed when T3 Code updated itself. If the
+worker is killed anyway, the service manager starts it again and it resumes the same
+state; it stops only when the release is complete or needs repair. On a Linux host reached only
 over SSH, enable lingering (`loginctl enable-linger`) so the user manager outlives
 the login. Without either service manager, `--background` refuses; run the foreground
 `--apply` in a persistent terminal instead.

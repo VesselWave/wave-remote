@@ -180,17 +180,19 @@ class CoordinatorTests(unittest.TestCase):
     def test_background_worker_is_a_service_job_not_a_child(self):
         command = ['python3', 'tools/release.py', '--worker']
         log = Path('/state/remote.log')
-        with patch.object(release.sys, 'platform', 'darwin'), patch.dict(release.os.environ, {'PATH': '/bin', 'BASH_FUNC_x%%': '() {'}, clear=True):
+        with patch.object(release.sys, 'platform', 'darwin'), patch.dict(release.os.environ, {'PATH': '/bin', 'JAVA_HOME': '/jdk', 'BASH_FUNC_x%%': '() {',
+                                 'T3CODE_CLAUDE_CLI': 'marker', 'CLAUDE_CODE_SESSION_ID': 'id'}, clear=True):
             domain, job = release.service_command(command, log)
         self.assertEqual(domain, f'gui/{release.os.getuid()}')
         self.assertEqual(job['ProgramArguments'], ['/usr/bin/caffeinate', '-i', *command])
-        self.assertEqual(job['EnvironmentVariables'], {'PATH': '/bin'})
-        self.assertFalse(job['KeepAlive'])
+        self.assertEqual(job['EnvironmentVariables'], {'PATH': '/bin', 'JAVA_HOME': '/jdk'}, 'no agent session markers')
+        self.assertEqual(job['KeepAlive'], {'SuccessfulExit': False}, 'a killed worker starts again')
         with patch.object(release.sys, 'platform', 'linux'), patch.object(release.shutil, 'which', return_value='/usr/bin/systemd-run'), \
                 patch.dict(release.os.environ, {'PATH': '/bin'}, clear=True):
             unit, argv = release.service_command(command, log)
         self.assertEqual(argv[:3], ['systemd-run', '--user', '--unit'])
         self.assertIn('--setenv=PATH', argv)
+        self.assertIn('Restart=on-failure', argv)
         self.assertEqual(argv[argv.index('--') + 1:], command)
         with patch.object(release.sys, 'platform', 'linux'), patch.object(release.shutil, 'which', return_value=None):
             with self.assertRaisesRegex(ValueError, 'foreground --apply'):

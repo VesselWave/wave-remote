@@ -23,6 +23,12 @@ REPO = 'VesselWave/wave-remote'
 PUBLIC_FILES = {'fdroid/downloads.json', 'fdroid/metadata/me.vwave.remote.yml', 'fdroid/metadata/me.vwave.vpn.yml'}
 CI_RERUNS = 2
 SERVICE = 'me.vwave.remote.release'
+# What git, gh, bun, wrangler, uv and the Android tools read. Agent hosts find a session's processes
+# by markers in their environment, even under launchd, and kill them when they quit or update.
+WORKER_ENVIRONMENT = re.compile(
+    r'PATH|HOME|USER|LOGNAME|SHELL|TMPDIR|TZ|LANG|LC_\w+|XDG_\w+|DBUS_SESSION_BUS_ADDRESS|SSH_AUTH_SOCK'
+    r'|ANDROID_HOME|ANDROID_SDK_ROOT|BUILD_TOOLS_VERSION|JAVA_HOME|GH_\w+|GITHUB_TOKEN|CLOUDFLARE_\w+|UV_\w+'
+    r'|NIX_SSL_CERT_FILE|SSL_CERT_\w+|NODE_EXTRA_CA_CERTS|(?i:https?|all|no)_proxy')
 spec = importlib.util.spec_from_file_location('verify', ROOT / 'tools/verify-release.py')
 verify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verify)
@@ -298,6 +304,7 @@ def report(args, status, **extra):
 
 
 def worker(args):
+    """Exit 0 once the job report holds the outcome; the service manager restarts any other end."""
     try:
         with lock():
             while True:
@@ -311,10 +318,10 @@ def worker(args):
                     time.sleep(20)
                 except Exception as error:
                     report(args, 'needs_agent', detail=str(error))
-                    return 2
+                    return 0
     except ValueError as error:  # Another publisher took the lock between launch and start.
         report(args, 'needs_agent', detail=str(error))
-        return 2
+        return 0
 
 
 def service_command(command, log):
@@ -322,22 +329,24 @@ def service_command(command, log):
 
     Agent hosts and terminal apps clean up every process their session started, including
     setsid/double-forked ones, which silently killed workers mid-release. A launchd or
-    systemd user job is never part of the launching app's process tree.
+    systemd user job is never part of the launching app's process tree, does not carry its
+    markers, and starts again if killed. Every release step resumes from the saved state.
     """
-    environment = {name: value for name, value in os.environ.items() if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name)}
+    environment = {name: value for name, value in os.environ.items() if WORKER_ENVIRONMENT.fullmatch(name)}
     if sys.platform == 'darwin':
         domain = f'gui/{os.getuid()}'
         # caffeinate keeps the Mac from idle-sleeping through CI and cache waits.
         job = {'Label': SERVICE, 'ProgramArguments': ['/usr/bin/caffeinate', '-i', *command],
                'WorkingDirectory': str(ROOT), 'StandardOutPath': str(log), 'StandardErrorPath': str(log),
-               'EnvironmentVariables': environment, 'RunAtLoad': True, 'KeepAlive': False,
-               'AbandonProcessGroup': True}
+               'EnvironmentVariables': environment, 'RunAtLoad': True,
+               'KeepAlive': {'SuccessfulExit': False}}
         return domain, job
     require(shutil.which('systemd-run') is not None,
             'Background releases need launchd or systemd --user; run the foreground --apply in a persistent terminal')
     unit = f'wave-remote-release-{int(time.time())}'
     return unit, ['systemd-run', '--user', '--unit', unit, '--collect', '--quiet', '--working-directory', str(ROOT),
                   '--property', f'StandardOutput=append:{log}', '--property', f'StandardError=append:{log}',
+                  '--property', 'Restart=on-failure', '--property', 'RestartForceExitStatus=SIGTERM', '--property', 'RestartSec=10',
                   *[f'--setenv={name}' for name in sorted(environment)], '--', *command]
 
 
@@ -349,7 +358,7 @@ def launch_worker(command, log):
     # A finished worker stays loaded under its label; unload it before loading the new one.
     if subprocess.run(['launchctl', 'print', f'{target}/{SERVICE}'], capture_output=True).returncode == 0:
         subprocess.run(['launchctl', 'bootout', f'{target}/{SERVICE}'], check=True)
-    # The job carries this shell's environment (PATH, SDK and service credentials): keep it private and brief.
+    # The job can carry service credentials from this shell's environment: keep it private and brief.
     descriptor, path = tempfile.mkstemp(prefix='release-job-', suffix='.plist', dir=ROOT / '.release-state')
     try:
         with os.fdopen(descriptor, 'wb') as handle:
