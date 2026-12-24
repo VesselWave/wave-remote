@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.6 — 2026-12-24
+
 Fixes for TVs updated to webOS 26:
 
 - The keyboard types into the TV's text fields again. webOS 26 ignored the app's text without an error.
