@@ -305,7 +305,8 @@ class WaveRemoteModule : Module() {
       main.post {
         foreground = false; watched = false
         if (!session) main.removeCallbacks(watch)
-        if (::tv.isInitialized) { stopHeld(); stopWake() }
+        // The notification only needs the control socket; leave the cursor to whichever remote is in use.
+        if (::tv.isInitialized) { stopHeld(); stopWake(); tv.closePointer() }
       }
     }
     OnDestroy {

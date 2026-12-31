@@ -64,7 +64,7 @@ scroll uses `type:scroll` with `dx` and `dy`.
 
 On the tested TV, each scroll frame represents a wheel notch regardless of the
 numeric magnitude; negative `dy` scrolls down. On webOS 24 opening a new pointer socket
-reset the TV cursor to the screen center; on webOS 26 it stays where it was. D-pad controls continue to send arrow buttons
+reset the TV cursor to the screen center; webOS 26 does the same when no other pointer socket is open. D-pad controls continue to send arrow buttons
 rather than pointer movement.
 
 webOS 26 accelerates each `move` frame per axis, in 1080p screen pixels:
@@ -76,6 +76,11 @@ webOS 26 accelerates each `move` frame per axis, in 1080p screen pixels:
 Of `move` frames sent together only one counts; 2 ms apart, all do. Scroll and button
 frames are never dropped. `PointerMotion` therefore splits travel into steps of at most
 15 units, 3 ms apart. This curve wasn't measured on webOS 24.
+
+Only one open pointer socket moves the cursor on webOS 26, normally the newest. On any other, each
+`move` starts from the owner's position again, so the cursor bounces back instead of traveling. No
+error is reported. An older socket works again once the newer one closes. The app therefore keeps
+its pointer socket only while it is on screen, and the control socket in the background.
 
 ## Discovery and wake-up
 

@@ -139,6 +139,20 @@ public final class ProtocolTest {
         mock = new String(java.nio.file.Files.readAllBytes(log)).substring((int) mark);
         check("resume does not register again", !mock.contains("register"));
 
+        // Leaving the app gives the TV's cursor back to other remotes but keeps the control session.
+        mark = java.nio.file.Files.size(log);
+        main(tv::closePointer);
+        Thread.sleep(500);
+        mock = new String(java.nio.file.Files.readAllBytes(log)).substring((int) mark);
+        check("releasing the pointer closes its socket", mock.contains("\"close\""));
+        check("releasing the pointer keeps the TV connected", tv.isReady()
+                && events.stream().noneMatch(e -> e.startsWith("state:")));
+        main(() -> tv.button("INFO"));
+        Thread.sleep(1500);
+        mock = new String(java.nio.file.Files.readAllBytes(log)).substring((int) mark);
+        check("the next press opens a new pointer socket", mock.contains("netinput.pointer.sock")
+                && mock.contains("type:button\\nname:INFO") && !mock.contains("register"));
+
         // The OS or peer can still close a retained connection. Fail pending work and reconnect
         // with the saved pairing, rather than pretending commands reached the old socket.
         CompletableFuture<String> closed = new CompletableFuture<>();

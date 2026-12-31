@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The touchpad works again when Wave Remote is also connected on another phone, or installed twice, but not on screen there. The TV lets only one connection move its cursor, and the app kept that connection in the background, so the cursor jumped back on every other remote. The app now gives it up when you leave it.
+
 ## 0.7.7 — 2026-12-31
 
 - Play and pause are now one button, in the app and in the notification. It shows Pause while something plays and Play while it's paused, following the TV when you use another remote. On inputs, and on TVs that don't report what they're playing, it alternates between the two. To get two buttons back, turn on Remote settings → Playback → Separate play and pause.

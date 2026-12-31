@@ -484,7 +484,11 @@ final class Tv {
         pointer.connect();
     }
 
-    private void closePointer() {
+    /**
+     * Lets go of the TV's cursor; the next key or movement opens a new socket. The TV lets only one
+     * pointer socket move the cursor, so one held open while unused blocks every other remote's.
+     */
+    void closePointer() {
         motion.clear();
         if (pointer != null) pointer.close();
         pointer = null;
