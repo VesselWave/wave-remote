@@ -2,6 +2,7 @@
 <!--
   RemoteService's notification body, collapsed and expanded alike: MediaStyle shows at most three
   buttons when collapsed, and volume down, play, pause and volume up should all stay one tap away.
+  RemoteService shows either the combined play/pause button or the separate pair.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -19,6 +20,8 @@
         android:orientation="horizontal">
         <ImageButton android:id="@+id/remote_volume_down" style="@style/RemoteNotificationButton"
             android:src="@drawable/remote_volume_down" android:contentDescription="@string/wave_volume_down" />
+        <ImageButton android:id="@+id/remote_play_pause" style="@style/RemoteNotificationButton"
+            android:src="@drawable/remote_play_pause" android:contentDescription="@string/wave_play_pause" />
         <ImageButton android:id="@+id/remote_play" style="@style/RemoteNotificationButton"
             android:src="@drawable/remote_play" android:contentDescription="@string/wave_play" />
         <ImageButton android:id="@+id/remote_pause" style="@style/RemoteNotificationButton"

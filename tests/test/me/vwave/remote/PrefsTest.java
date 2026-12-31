@@ -26,6 +26,9 @@ public final class PrefsTest {
         check("migrated wake data", prefs.macs().size() == 1 && "11:22:33:44:55:66".equals(prefs.btMac()) && prefs.wakeRegistered());
         check("flat keys removed", !ctx.store.containsKey("key") && !ctx.store.containsKey("pin") && !ctx.store.containsKey("wakeRegistered"));
         check("phone settings kept", prefs.touchpad() && "02:00:00:00:00:01".equals(prefs.wakeAddress()));
+        check("play and pause start combined", !prefs.separatePlayPause());
+        prefs.setSeparatePlayPause(true);
+        check("separate play and pause saved", new Prefs(ctx).separatePlayPause());
         check("migration runs once", "key-a".equals(new Prefs(ctx).clientKey()));
 
         // Adding a second TV keeps the first one's pairing.

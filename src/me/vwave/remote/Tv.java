@@ -37,11 +37,16 @@ import javax.net.ssl.X509TrustManager;
 final class Tv {
     enum State { DISCONNECTED, CONNECTING, PAIRING, READY }
 
+    /** UNKNOWN when the TV doesn't report a player: on inputs and live TV, or on older webOS. */
+    enum Playback { UNKNOWN, PLAYING, PAUSED }
+
     interface Listener {
         void onState(State state, String detail);
         void onVolume(int volume, boolean muted);
         /** The TV's own name (Settings → General → Devices → TV name), learned after connecting. */
         void onName(String name);
+        /** {@link #playback()} changed. */
+        void onPlayback();
     }
 
     interface Callback {
@@ -78,6 +83,9 @@ final class Tv {
     private State state = State.DISCONNECTED;
     private int registerId;
     private boolean turningOff;
+    private Playback playback = Playback.UNKNOWN;
+    /** What {@link #playPause} sends while playback is unknown: the opposite of the last known or sent state. */
+    private boolean pauseNext = true;
     private final PointerMotion motion = new PointerMotion(new HeldKey.Scheduler() {
         @Override public long now() { return System.nanoTime() / 1_000_000; }
         @Override public void post(Runnable task, long delayMs) { main.postDelayed(task, delayMs); }
@@ -267,6 +275,9 @@ final class Tv {
                 listener.onVolume(p.optInt("volume", -1), p.optBoolean("muted"));
             }
         });
+        // TVs without this service (webOS 3.5, say) answer with an error, which leaves playback unknown.
+        subscribe("ssap://com.webos.media/getForegroundAppInfo", (p, e) ->
+                setPlayback(p != null ? playback(p.optJSONArray("foregroundAppInfo"), playback) : Playback.UNKNOWN));
         // Remember MAC addresses so the power button can wake the TV later.
         request("ssap://com.webos.service.connectionmanager/getinfo", null, (p, e) -> {
             if (p == null) return;
@@ -297,6 +308,40 @@ final class Tv {
             }
         } catch (JSONException ignored) {
         }
+    }
+
+    // ---- playback -----------------------------------------------------------------------------
+
+    Playback playback() {
+        return playback;
+    }
+
+    /** Pauses what is playing and otherwise plays; webOS has no toggle command of its own. */
+    void playPause(Callback cb) {
+        boolean pause = playback == Playback.UNKNOWN ? pauseNext : playback == Playback.PLAYING;
+        pauseNext = !pause;
+        request(pause ? "ssap://media.controls/pause" : "ssap://media.controls/play", null, cb);
+    }
+
+    private void setPlayback(Playback next) {
+        if (next == playback) return;
+        playback = next;
+        if (next != Playback.UNKNOWN) pauseNext = next == Playback.PLAYING;
+        // A closing socket fails its subscriptions too; the state change that follows covers that.
+        if (ws != null) listener.onPlayback();
+    }
+
+    /** Buffering interrupts either state, so it keeps {@code current} rather than flicking the button. */
+    static Playback playback(JSONArray players, Playback current) {
+        Playback found = Playback.UNKNOWN;
+        for (int i = 0; players != null && i < players.length(); i++) {
+            JSONObject player = players.optJSONObject(i);
+            String state = player != null ? player.optString("playState") : "";
+            if (state.equals("playing")) return Playback.PLAYING;
+            if (state.equals("buffering")) found = current;
+            else if (!state.isEmpty() && found == Playback.UNKNOWN) found = Playback.PAUSED;
+        }
+        return found;
     }
 
     // ---- requests -----------------------------------------------------------------------------

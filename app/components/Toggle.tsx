@@ -28,6 +28,6 @@ export function Toggle({ value }: { value: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  track: { width: 52, height: 32, borderRadius: radius.pill, borderWidth: 2, alignSelf: 'center' },
+  track: { width: 52, height: 32, borderRadius: radius.pill, borderWidth: 2, alignSelf: 'center', marginLeft: 12 },
   thumb: { position: 'absolute', top: 2, left: 2, width: 24, height: 24, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

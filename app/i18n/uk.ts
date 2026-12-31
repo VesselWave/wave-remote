@@ -69,6 +69,7 @@ export const ukrainian: Catalog = {
   "Rewind": "Перемотати назад",
   "Play": "Відтворити",
   "Pause": "Пауза",
+  "Play or pause": "Відтворити або призупинити",
   "Fast forward": "Перемотати вперед",
   "Buttons": "Кнопки",
   "Touchpad": "Тачпад",
@@ -113,6 +114,11 @@ export const ukrainian: Catalog = {
   ", current TV": ", вибраний телевізор",
   "Rename {name}": "Перейменувати «{name}»",
   "Find another TV or enter its IP address": "Знайти інший телевізор або ввести його IP-адресу",
+
+  // Playback buttons
+  "Playback": "Відтворення",
+  "Separate play and pause": "Окремі кнопки відтворення й паузи",
+  "Show two buttons on the remote and in the notification instead of one": "Показувати на пульті та в сповіщенні дві кнопки замість однієї",
 
   // Background connection
   "Background": "Робота у фоні",

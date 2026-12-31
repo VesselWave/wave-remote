@@ -31,6 +31,7 @@ public final class RecoveryTest {
             public void onState(Tv.State state, String detail) { states.add(state); }
             public void onVolume(int volume, boolean muted) {}
             public void onName(String name) {}
+            public void onPlayback() {}
         });
         new android.os.Handler(android.os.Looper.getMainLooper()).post(tv::connect);
         long deadline = System.currentTimeMillis() + 6000;

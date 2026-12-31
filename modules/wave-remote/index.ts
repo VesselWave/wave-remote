@@ -9,6 +9,10 @@ export interface RemoteState {
   detail: string | null;
   volume: number;
   muted: boolean;
+  /** What the TV's player is doing; unknown on inputs, live TV and TVs that don't report it. */
+  playback: 'unknown' | 'playing' | 'paused';
+  /** Show play and pause as two buttons instead of one that switches. */
+  separatePlayPause: boolean;
   touchpad: boolean;
   /** Scroll direction for the right-edge strip and for two-finger gestures. */
   naturalEdge: boolean;
@@ -49,6 +53,8 @@ declare class WaveRemoteNative extends NativeModule<Events> {
   forget(): Promise<void>;
   rename(host: string, label: string): Promise<void>;
   request(uri: string, payload: Record<string, unknown> | null): Promise<TvResponse>;
+  /** Pauses what is playing and otherwise plays; alternates while playback is unknown. */
+  playPause(): Promise<void>;
   button(key: string): Promise<void>;
   startHeld(key: string, pointer: boolean): Promise<void>;
   stopHeld(): Promise<void>;
@@ -59,6 +65,7 @@ declare class WaveRemoteNative extends NativeModule<Events> {
   /** Downloads a TV icon through the pinned certificate; resolves to a cached file:// URI. */
   icon(url: string): Promise<string>;
   preferences(touchpad: boolean, naturalEdge: boolean, naturalTwoFinger: boolean): Promise<void>;
+  setSeparatePlayPause(on: boolean): Promise<void>;
   setBackground(on: boolean): Promise<void>;
   /** Asks Android to exempt the app from battery optimization; with `always` false, only the first time. */
   allowBackground(always: boolean): Promise<void>;
@@ -70,6 +77,6 @@ export const NativeTouchpad = native
   : null;
 export const initialState: RemoteState = {
   host: null, name: null, paired: false, state: 'disconnected', detail: null,
-  volume: -1, muted: false, touchpad: false, naturalEdge: false, naturalTwoFinger: false,
+  volume: -1, muted: false, playback: 'unknown', separatePlayPause: false, touchpad: false, naturalEdge: false, naturalTwoFinger: false,
   waking: false, canWakeBluetooth: false, background: true, batteryRestricted: false, notifications: true, favorites: [], hidden: [], tvs: [],
 };

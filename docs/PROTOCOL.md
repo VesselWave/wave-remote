@@ -31,6 +31,8 @@ certificate, to check that a saved address still belongs to the paired TV.
 | Input list | `ssap://tv/getExternalInputList` |
 | App list | `ssap://com.webos.applicationManager/listLaunchPoints` |
 | Foreground app | `ssap://com.webos.applicationManager/getForegroundAppInfo` (`appId`) |
+| Playback state | `ssap://com.webos.media/getForegroundAppInfo` (`foregroundAppInfo[].playState`) |
+| Play, pause | `ssap://media.controls/play`, `ssap://media.controls/pause` |
 | Pointer socket | `ssap://com.webos.service.networkinput/getPointerInputSocket` |
 | Type text | `ssap://com.webos.service.ime/insertText` (`text`, `replace`) |
 | Enter key | `ssap://com.webos.service.ime/sendEnterKey` |
@@ -41,6 +43,11 @@ certificate, to check that a saved address still belongs to the paired TV.
 `replace` in `insertText` must be a boolean. webOS 26 neither answers nor inserts
 anything when it is a number. `false` inserts at the cursor and `true` replaces the
 field's text. With no text field focused, the TV still reports success.
+
+webOS has no play/pause toggle, so the combined button subscribes to the playback state and sends
+the opposite command. `playState` is `playing`, `paused`, `buffering` or another player state; the
+list is empty on inputs. Other clients report the endpoint on webOS 7 and later and missing on
+webOS 3.5; it wasn't measured on the TV above. Without a state the button alternates.
 
 Launch points carry `icon` (about 80 px), `largeIcon` (about 130 px) and an
 `iconColor` to place them on. On webOS 24 the icon URLs are

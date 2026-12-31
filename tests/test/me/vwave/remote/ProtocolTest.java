@@ -14,10 +14,12 @@ public final class ProtocolTest {
         String host = a.length > 0 ? a[0] : "127.0.0.1";
         Context ctx = new Context();
         Prefs prefs = new Prefs(ctx);
-        Tv tv = new Tv(prefs, new Tv.Listener() {
+        Tv[] self = new Tv[1];
+        Tv tv = self[0] = new Tv(prefs, new Tv.Listener() {
             public void onState(Tv.State s, String d) { events.add("state:" + s + (d != null ? ":" + d : "")); }
             public void onVolume(int v, boolean m) { events.add("volume:" + v + ":" + m); }
             public void onName(String n) { events.add("name:" + n); }
+            public void onPlayback() { events.add("playback:" + self[0].playback()); }
         });
         java.nio.file.Path log = java.nio.file.Paths.get(a.length > 1 ? a[1] : "../mock_tv.log");
         long logStart = java.nio.file.Files.size(log);
@@ -45,6 +47,25 @@ public final class ProtocolTest {
         CompletableFuture<JSONObject> inputs = new CompletableFuture<>();
         main(() -> tv.request("ssap://tv/getExternalInputList", null, (p, e) -> inputs.complete(p)));
         check("input list", inputs.get(3, TimeUnit.SECONDS).getJSONArray("devices").length() == 3);
+
+        // 2a. One button follows the TV's player, including changes made with the TV's own remote.
+        playState(tv, "paused");
+        expect("playback:PAUSED");
+        check("paused: the button plays", "play".equals(playPause(tv, log)));
+        expect("playback:PLAYING");
+        playState(tv, "buffering");
+        check("playing: the button pauses, also while buffering", "pause".equals(playPause(tv, log)));
+        expect("playback:PAUSED");
+        // An input reports no player: carry on from the last known state, then alternate.
+        playState(tv, "");
+        expect("playback:UNKNOWN");
+        check("unknown playback alternates", "play".equals(playPause(tv, log)) && "pause".equals(playPause(tv, log))
+                && "play".equals(playPause(tv, log)));
+        check("any playing entry wins, and buffering keeps the current state",
+                Tv.playback(new org.json.JSONArray("[{playState:paused},{playState:playing}]"), Tv.Playback.UNKNOWN) == Tv.Playback.PLAYING
+                && Tv.playback(new org.json.JSONArray("[{playState:buffering}]"), Tv.Playback.PAUSED) == Tv.Playback.PAUSED
+                && Tv.playback(new org.json.JSONArray("[{playState:loaded}]"), Tv.Playback.PLAYING) == Tv.Playback.PAUSED
+                && Tv.playback(null, Tv.Playback.PLAYING) == Tv.Playback.UNKNOWN);
 
         // 2b. App icons come from the TV's self-signed resource server, trusted through the pin only.
         String icon = "https://" + host + ":3001/resources/0123456789abcdef/netflix.png";
@@ -214,6 +235,24 @@ public final class ProtocolTest {
     }
 
     static void main(Runnable r) { new android.os.Handler(null).post(r); }
+
+    static void playState(Tv tv, String state) throws Exception {
+        CompletableFuture<JSONObject> done = new CompletableFuture<>();
+        main(() -> tv.request("ssap://mock/playState", new JSONObject().put("playState", state), (p, e) -> done.complete(p)));
+        done.get(3, TimeUnit.SECONDS);
+        Thread.sleep(200);
+    }
+
+    /** Presses play/pause and returns the command that reached the TV. */
+    static String playPause(Tv tv, java.nio.file.Path log) throws Exception {
+        long mark = java.nio.file.Files.size(log);
+        CompletableFuture<JSONObject> done = new CompletableFuture<>();
+        main(() -> tv.playPause((p, e) -> done.complete(p)));
+        done.get(3, TimeUnit.SECONDS);
+        Thread.sleep(200);
+        String sent = new String(java.nio.file.Files.readAllBytes(log)).substring((int) mark);
+        return sent.contains("media.controls/pause") ? "pause" : sent.contains("media.controls/play") ? "play" : "nothing";
+    }
 
     static void answerSsdp(Tv tv, boolean answer) throws Exception {
         CompletableFuture<JSONObject> done = new CompletableFuture<>();

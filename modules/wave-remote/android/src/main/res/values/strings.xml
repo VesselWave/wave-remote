@@ -16,5 +16,6 @@
     <string name="wave_volume_down">Volume down</string>
     <string name="wave_play">Play</string>
     <string name="wave_pause">Pause</string>
+    <string name="wave_play_pause">Play or pause</string>
     <string name="wave_volume_up">Volume up</string>
 </resources>

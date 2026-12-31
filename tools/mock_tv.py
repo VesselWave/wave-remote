@@ -14,12 +14,13 @@ CLIENT_KEY = "mock-client-key-0001"
 UUID = "mock-tv"
 LOG = open(os.path.join(HERE, "mock_tv.log"), "a", buffering=1)
 
-state = {"volume": 12, "muted": False, "input": "HDMI_1", "app": "com.webos.app.home"}
+state = {"volume": 12, "muted": False, "input": "HDMI_1", "app": "com.webos.app.home", "play": "playing"}
 # Test hook (ssap://mock/pointerSocket): "answer", "ignore", or seconds to wait before answering.
 pointer_mode = {"mode": "answer"}
 # Test hook (ssap://mock/ssdp): webOS 26 ignores searches sent to its own address.
 ssdp_mode = {"answer": True}
 subs = []  # (writer, id) for audio/getVolume
+media_subs = []  # (writer, id) for com.webos.media/getForegroundAppInfo
 
 
 def log(kind, **kw):
@@ -112,12 +113,26 @@ def volume_payload():
     return {"returnValue": True, "volumeStatus": {"volume": state["volume"], "muteStatus": state["muted"]}}
 
 
-def push_volume():
-    for w, sid in list(subs):
+def media_payload():
+    """As a webOS 9 TV answers: one entry for the foreground app's player, none on an input."""
+    players = [{"appId": "netflix", "playState": state["play"], "type": "media", "mediaId": "_mock"}] if state["play"] else []
+    return {"returnValue": True, "subscribed": True, "foregroundAppInfo": players}
+
+
+def push(subscribers, payload):
+    for w, sid in list(subscribers):
         if w.is_closing():
-            subs.remove((w, sid))
+            subscribers.remove((w, sid))
         else:
-            send(w, {"type": "response", "id": sid, "payload": volume_payload()})
+            send(w, {"type": "response", "id": sid, "payload": payload})
+
+
+def push_volume():
+    push(subs, volume_payload())
+
+
+def push_media():
+    push(media_subs, media_payload())
 
 
 async def handle_control(reader, writer, peer):
@@ -162,6 +177,19 @@ async def handle_control(reader, writer, peer):
             state["muted"] = bool(p.get("mute"))
             send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True}})
             push_volume()
+        elif uri == "ssap://com.webos.media/getForegroundAppInfo":
+            if t == "subscribe":
+                media_subs.append((writer, mid))
+            send(writer, {"type": "response", "id": mid, "payload": media_payload()})
+        elif uri in ("ssap://media.controls/play", "ssap://media.controls/pause"):
+            send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True}})
+            if state["play"]:  # an input has no player to report
+                state["play"] = "playing" if uri.endswith("play") else "paused"
+                push_media()
+        elif uri == "ssap://mock/playState":  # test hook: any playState, or "" for no player
+            state["play"] = p.get("playState", "")
+            send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True}})
+            push_media()
         elif uri == "ssap://com.webos.service.connectionmanager/getinfo":
             send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True,
                  "wiredInfo": {"macAddress": "a8:23:fe:00:00:01"}, "wifiInfo": {"macAddress": "a8:23:fe:00:00:02"}}})

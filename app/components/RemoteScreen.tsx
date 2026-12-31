@@ -23,6 +23,11 @@ export function RemoteScreen({ state, setPanel, power, run }: {
   const phase = connectionPhase(state);
   const ready = phase === 'ready';
   const busy = phase === 'busy';
+  const media = (command: string) => () => { void run(() => native!.request(`ssap://media.controls/${command}`, null)); };
+  const playPause = {
+    playing: { icon: 'pause', label: t('Pause') }, paused: { icon: 'play', label: t('Play') },
+    unknown: { icon: 'play-pause', label: t('Play or pause') },
+  } as const;
   const key = (name: string) => () => { void run(() => native!.button(name)); };
   return <RemoteScaleContext.Provider value={scale}><View style={styles.screen} onLayout={({ nativeEvent: { layout } }) => setViewport({ width: layout.width, height: layout.height })}>
     <ScrollFrame style={styles.scroll} contentContainerStyle={styles.content}>
@@ -49,8 +54,12 @@ export function RemoteScreen({ state, setPanel, power, run }: {
       <Rocker volume={false} up={commands.channelUp} down={commands.channelDown} disabled={!ready} />
     </View>
     <View style={styles.row}>
-      {([['rewind', 'rewind', t('Rewind')], ['play', 'play', t('Play')], ['pause', 'pause', t('Pause')], ['fastForward', 'fast-forward', t('Fast forward')]] as const).map(([command, icon, label]) =>
-        <RemoteButton key={command} label={label} icon={icon} disabled={!ready} onPress={() => { void run(() => native!.request(`ssap://media.controls/${command}`, null)); }} style={styles.weight} />)}
+      <RemoteButton label={t('Rewind')} icon="rewind" disabled={!ready} onPress={media('rewind')} style={styles.weight} />
+      {state.separatePlayPause ? <>
+        <RemoteButton label={t('Play')} icon="play" disabled={!ready} onPress={media('play')} style={styles.weight} />
+        <RemoteButton label={t('Pause')} icon="pause" disabled={!ready} onPress={media('pause')} style={styles.weight} />
+      </> : <RemoteButton {...playPause[ready ? state.playback : 'unknown']} disabled={!ready} onPress={() => { void run(() => native!.playPause()); }} style={styles.weight} />}
+      <RemoteButton label={t('Fast forward')} icon="fast-forward" disabled={!ready} onPress={media('fastForward')} style={styles.weight} />
     </View>
     <View style={styles.modes} accessibilityRole="tablist">
       {([[t('Buttons'), 'gamepad-round-outline'], [t('Touchpad'), 'gesture-tap']] as const).map(([label, icon], index) => {

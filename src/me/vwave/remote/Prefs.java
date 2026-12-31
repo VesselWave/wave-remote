@@ -63,6 +63,8 @@ final class Prefs {
     boolean naturalTwoFinger() { return sp.getBoolean("naturalTwoFinger", false); }
     /** Keep the connection, with notification controls, while the app is in the background. */
     boolean background() { return sp.getBoolean("background", true); }
+    /** Play and pause as two buttons, in the app and its notification, instead of one that switches. */
+    boolean separatePlayPause() { return sp.getBoolean("separatePlayPause", false); }
     /** Android's battery optimization prompt was offered once automatically; later it's on request. */
     boolean batteryPrompted() { return sp.getBoolean("batteryPrompted", false); }
 
@@ -196,6 +198,7 @@ final class Prefs {
     void setNaturalEdge(boolean on) { sp.edit().putBoolean("naturalEdge", on).apply(); }
     void setNaturalTwoFinger(boolean on) { sp.edit().putBoolean("naturalTwoFinger", on).apply(); }
     void setBackground(boolean on) { sp.edit().putBoolean("background", on).apply(); }
+    void setSeparatePlayPause(boolean on) { sp.edit().putBoolean("separatePlayPause", on).apply(); }
     void setBatteryPrompted() { sp.edit().putBoolean("batteryPrompted", true).apply(); }
 
     /** Forgets the selected TV, leaving none selected; other TVs, the wake address and UI settings stay. */

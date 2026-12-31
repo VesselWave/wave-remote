@@ -14,5 +14,6 @@
     <string name="wave_volume_down">Зменшити гучність</string>
     <string name="wave_play">Відтворити</string>
     <string name="wave_pause">Пауза</string>
+    <string name="wave_play_pause">Відтворити або призупинити</string>
     <string name="wave_volume_up">Збільшити гучність</string>
 </resources>

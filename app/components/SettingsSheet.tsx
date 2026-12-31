@@ -31,6 +31,7 @@ export function SettingsSheet({ state, open, onClose, run }: {
   const stackedChoices = (Math.min(width, 600) - 48) / fontScale < 2 * choiceWidth;
   const close = () => { setConfirmForget(false); onClose(); };
   const [background, toggleBackground] = useSwitch(state.background, (next) => run(() => native!.setBackground(next)));
+  const [separate, toggleSeparate] = useSwitch(state.separatePlayPause, (next) => run(() => native!.setSeparatePlayPause(next)));
   const allowNotifications = () => { void run(async () => { if (!(await askForNotifications())) await native!.openNotificationSettings(); }); };
   return <Sheet open={open} onClose={close} title={confirmForget ? t('Forget this TV?') : t('Remote settings')} subtitle={confirmForget ? undefined : t('Make this remote feel right for you.')}>
     {confirmForget ? <View style={styles.confirm}>
@@ -55,6 +56,11 @@ export function SettingsSheet({ state, open, onClose, run }: {
             onValueChange={(value) => { const next = { ...state, [setting]: value === 'natural' }; void run(() => native!.preferences(state.touchpad, next.naturalEdge, next.naturalTwoFinger)); }}
             buttons={[{ value: 'traditional', label: t('Traditional'), showSelectedCheck: true, accessibilityLabel: `${group}: ${t('Traditional')}` }, { value: 'natural', label: t('Natural'), showSelectedCheck: true, accessibilityLabel: `${group}: ${t('Natural')}` }]} />}
         </View>)}
+      <Text variant="titleSmall" style={styles.sectionTitle} accessibilityRole="header">{t('Playback')}</Text>
+      <List.Item title={t('Separate play and pause')} titleNumberOfLines={2} descriptionNumberOfLines={6}
+        description={t('Show two buttons on the remote and in the notification instead of one')}
+        accessibilityRole="switch" accessibilityState={{ checked: separate }} onPress={toggleSeparate}
+        right={() => <Toggle value={separate} />} style={styles.setting} />
       <Text variant="titleSmall" style={styles.sectionTitle} accessibilityRole="header">{t('Background')}</Text>
       <List.Item title={t('Stay connected')} titleNumberOfLines={2} descriptionNumberOfLines={6}
         description={t('Keeps the TV connected while the screen is off or you’re in another app, with volume, play and pause in a notification')}

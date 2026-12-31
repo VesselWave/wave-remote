@@ -115,6 +115,7 @@ class WaveRemoteModule : Module() {
       override fun onState(state: Tv.State, detail: String?) { this@WaveRemoteModule.onState(state, detail) }
       override fun onVolume(value: Int, muted: Boolean) { this@WaveRemoteModule.onVolume(value, muted) }
       override fun onName(name: String) { this@WaveRemoteModule.onName(name) }
+      override fun onPlayback() { emit() }
     })
     ble = Ble(context)
     active = WeakReference(this)
@@ -174,19 +175,9 @@ class WaveRemoteModule : Module() {
 
     AsyncFunction("request") { uri: String, payload: Map<String, Any?>?, promise: Promise ->
       prepare()
-      val timeout = Runnable { promise.reject("TIMEOUT", "The TV didn't respond. Try again.", null) }
-      var completed = false
-      val guardedTimeout = Runnable { if (!completed) { completed = true; timeout.run() } }
-      main.postDelayed(guardedTimeout, 12000)
-      tv.request(uri, payload?.let { JSONObject(it) }) { result, error ->
-        if (!completed) {
-          completed = true
-          main.removeCallbacks(guardedTimeout)
-          if (error != null) promise.reject("TV_REQUEST", error, null)
-          else promise.resolve(jsonMap(result ?: JSONObject()))
-        }
-      }
+      tv.request(uri, payload?.let { JSONObject(it) }, answer(promise))
     }.runOnQueue(Queues.MAIN)
+    AsyncFunction("playPause") { promise: Promise -> prepare(); tv.playPause(answer(promise)) }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("button") { key: String -> prepare(); tv.button(key) }.runOnQueue(Queues.MAIN)
     AsyncFunction("move") { dx: Int, dy: Int -> prepare(); tv.move(dx, dy) }.runOnQueue(Queues.MAIN)
@@ -236,6 +227,7 @@ class WaveRemoteModule : Module() {
       if (!on) endSession() else if (tv.isReady && !quietAttempt) beginSession()
       emit()
     }.runOnQueue(Queues.MAIN)
+    AsyncFunction("setSeparatePlayPause") { on: Boolean -> prepare(); prefs.setSeparatePlayPause(on); emit() }.runOnQueue(Queues.MAIN)
     // Asks Android to stop battery optimization from cutting the background connection. Automatic
     // requests (always = false) happen once; the settings sheet can ask again.
     AsyncFunction("allowBackground") { always: Boolean ->
@@ -329,6 +321,22 @@ class WaveRemoteModule : Module() {
     }
   }
 
+  /** Settles [promise] with the TV's answer, or rejects it when the TV stays silent. */
+  private fun answer(promise: Promise): Tv.Callback {
+    var completed = false
+    val timeout = Runnable {
+      if (!completed) { completed = true; promise.reject("TIMEOUT", "The TV didn't respond. Try again.", null) }
+    }
+    main.postDelayed(timeout, 12000)
+    return Tv.Callback { result, error ->
+      if (!completed) {
+        completed = true
+        main.removeCallbacks(timeout)
+        if (error != null) promise.reject("TV_REQUEST", error, null)
+        else promise.resolve(jsonMap(result ?: JSONObject()))
+      }
+    }
+  }
   private fun stopHeld() { held?.stop(); held = null }
   private fun stopWake() {
     wakeUntil = 0
@@ -448,7 +456,8 @@ class WaveRemoteModule : Module() {
     "host" to prefs.host(), "name" to (prefs.host()?.let { prefs.label(it) } ?: prefs.name()), "paired" to (prefs.clientKey() != null),
     "state" to (if (quietAttempt || tv.state() == Tv.State.DISCONNECTED) { if (watched) "connecting" else "disconnected" }
       else tv.state().name.lowercase()), "detail" to detail,
-    "volume" to volume, "muted" to muted, "touchpad" to prefs.touchpad(),
+    "volume" to volume, "muted" to muted, "playback" to tv.playback().name.lowercase(),
+    "separatePlayPause" to prefs.separatePlayPause(), "touchpad" to prefs.touchpad(),
     "naturalEdge" to prefs.naturalEdge(), "naturalTwoFinger" to prefs.naturalTwoFinger(),
     "waking" to (wakeUntil != 0L), "favorites" to prefs.favorites(), "hidden" to prefs.hidden(),
     "canWakeBluetooth" to (prefs.btMac() != null && prefs.wakeRegistered()),
@@ -492,7 +501,7 @@ class WaveRemoteModule : Module() {
       volume >= 0 -> res.getString(R.string.wave_status_volume, volume)
       else -> res.getString(R.string.wave_status_connected)
     }
-    if (!RemoteService.show(context(), RemoteService.Status(name, text, ready))) session = false
+    if (!RemoteService.show(context(), RemoteService.Status(name, text, ready, if (prefs.separatePlayPause()) null else tv.playback()))) session = false
   }
 
   private fun onNotificationAction(action: String) {
@@ -507,6 +516,7 @@ class WaveRemoteModule : Module() {
     when (action) {
       RemoteService.VOLUME_UP -> tv.request("ssap://audio/volumeUp")
       RemoteService.VOLUME_DOWN -> tv.request("ssap://audio/volumeDown")
+      RemoteService.PLAY_PAUSE -> tv.playPause(null)
       RemoteService.PLAY -> tv.request("ssap://media.controls/play")
       RemoteService.PAUSE -> tv.request("ssap://media.controls/pause")
     }

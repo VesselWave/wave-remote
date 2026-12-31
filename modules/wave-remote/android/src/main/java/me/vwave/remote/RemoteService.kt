@@ -20,11 +20,15 @@ import me.vwave.remote.module.R
  * decides when this runs; the service only shows [status] and forwards taps to the module.
  */
 class RemoteService : Service() {
-  /** What the notification shows; null when the module no longer wants the service. */
-  internal data class Status(val title: String, val text: String, val buttons: Boolean)
+  /**
+   * What the notification shows; null when the module no longer wants the service. [playback] picks
+   * the look of the combined play/pause button, and is null for separate play and pause buttons.
+   */
+  internal data class Status(val title: String, val text: String, val buttons: Boolean, val playback: Tv.Playback?)
 
   companion object {
     const val VOLUME_DOWN = "me.vwave.remote.action.VOLUME_DOWN"
+    const val PLAY_PAUSE = "me.vwave.remote.action.PLAY_PAUSE"
     const val PLAY = "me.vwave.remote.action.PLAY"
     const val PAUSE = "me.vwave.remote.action.PAUSE"
     const val VOLUME_UP = "me.vwave.remote.action.VOLUME_UP"
@@ -81,7 +85,7 @@ class RemoteService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     // Android requires startForeground after startForegroundService, even when about to stop.
     val current = status
-    val notification = build(current ?: Status(applicationInfo.loadLabel(packageManager).toString(), "", false))
+    val notification = build(current ?: Status(applicationInfo.loadLabel(packageManager).toString(), "", false, null))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
     } else {
@@ -131,11 +135,22 @@ class RemoteService : Service() {
       setTextViewText(R.id.remote_text, status.text)
       setViewVisibility(R.id.remote_buttons, if (status.buttons) View.VISIBLE else View.GONE)
       setOnClickPendingIntent(R.id.remote_volume_down, action(VOLUME_DOWN))
+      setViewVisibility(R.id.remote_play_pause, if (status.playback != null) View.VISIBLE else View.GONE)
+      setViewVisibility(R.id.remote_play, if (status.playback == null) View.VISIBLE else View.GONE)
+      setViewVisibility(R.id.remote_pause, if (status.playback == null) View.VISIBLE else View.GONE)
+      val (icon, label) = when (status.playback) {
+        Tv.Playback.PLAYING -> R.drawable.remote_pause to R.string.wave_pause
+        Tv.Playback.PAUSED -> R.drawable.remote_play to R.string.wave_play
+        else -> R.drawable.remote_play_pause to R.string.wave_play_pause
+      }
+      setImageViewResource(R.id.remote_play_pause, icon)
+      setContentDescription(R.id.remote_play_pause, getString(label))
+      setOnClickPendingIntent(R.id.remote_play_pause, action(PLAY_PAUSE))
       setOnClickPendingIntent(R.id.remote_play, action(PLAY))
       setOnClickPendingIntent(R.id.remote_pause, action(PAUSE))
       setOnClickPendingIntent(R.id.remote_volume_up, action(VOLUME_UP))
     }
-    // The same row collapsed and expanded, so all four buttons are always one tap away.
+    // The same row collapsed and expanded, so every button is always one tap away.
     builder.setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(body).setCustomBigContentView(body)
     return builder.build()
   }

@@ -67,6 +67,7 @@ export const russian = {
   "Rewind": "Перемотать назад",
   "Play": "Воспроизвести",
   "Pause": "Пауза",
+  "Play or pause": "Воспроизвести или приостановить",
   "Fast forward": "Перемотать вперёд",
   "Buttons": "Кнопки",
   "Touchpad": "Тачпад",
@@ -111,6 +112,11 @@ export const russian = {
   ", current TV": ", выбранный телевизор",
   "Rename {name}": "Переименовать «{name}»",
   "Find another TV or enter its IP address": "Найти другой телевизор или ввести его IP-адрес",
+
+  // Playback buttons
+  "Playback": "Воспроизведение",
+  "Separate play and pause": "Отдельные кнопки воспроизведения и паузы",
+  "Show two buttons on the remote and in the notification instead of one": "Показывать на пульте и в уведомлении две кнопки вместо одной",
 
   // Background connection
   "Background": "Работа в фоне",
