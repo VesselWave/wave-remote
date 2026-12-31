@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = 'VesselWave/wave-remote'
 PUBLIC_FILES = {'fdroid/downloads.json', 'fdroid/metadata/me.vwave.remote.yml', 'fdroid/metadata/me.vwave.vpn.yml'}
 CI_RERUNS = 2
+# Cloudflare serves the F-Droid indexes for up to five minutes after a deploy (max-age in
+# fdroid/prepare.py). A mismatch inside twice that window is a stale cache; later it is a fault.
+FDROID_CACHE_SECONDS = 600
 SERVICE = 'me.vwave.remote.release'
 # What git, gh, bun, wrangler, uv and the Android tools read. Agent hosts find a session's processes
 # by markers in their environment, even under launchd, and kill them when they quit or update.
@@ -198,6 +201,16 @@ def wait_github(state, checkpoint=lambda: None):
         return verify.sha(apk)
 
 
+def verify_fdroid(state):
+    try:
+        run(sys.executable, 'tools/publish-fdroid.py', '--verify-only', '--version', state['version'],
+            '--code', str(state['code']), '--sha256', state['apk_sha256'])
+    except subprocess.CalledProcessError as error:
+        if time.time() - state['fdroid_deployed_at'] < FDROID_CACHE_SECONDS:
+            raise TimeoutError('F-Droid index cache has not caught up') from error
+        raise
+
+
 def verify_site(state):
     try:
         with urllib.request.urlopen(urllib.request.Request('https://remote.vwave.me/latest.json', headers={'User-Agent': 'Wave-Remote-release/1.0'}), timeout=30) as response:
@@ -252,11 +265,15 @@ def apply(state, path):
         run(sys.executable, 'tools/publish-r2.py', '--version', state['version'], '--code', str(state['code']), '--sha256', state['apk_sha256'])
         state['r2'] = True
         checkpoint()
-    if not state.get('fdroid'):
+    if not state.get('fdroid') and not state.get('fdroid_deployed_at'):
         require(git('rev-parse', 'HEAD') == state['sha'], 'HEAD changed before F-Droid publication')
         require(changed() <= PUBLIC_FILES, 'Unrelated changes before F-Droid publication')
         # Recover only the publisher commit if interrupted between commit and state save.
         run(sys.executable, 'tools/publish-fdroid.py', '--version', state['version'], '--code', str(state['code']), '--sha256', state['apk_sha256'])
+        state['fdroid_deployed_at'] = time.time()
+        checkpoint()
+    if not state.get('fdroid'):
+        verify_fdroid(state)
         state['fdroid'] = True
         checkpoint()
     if not state.get('metadata_pushed'):

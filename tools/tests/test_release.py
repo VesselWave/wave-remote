@@ -205,6 +205,36 @@ class CoordinatorTests(unittest.TestCase):
             release.apply(state, self.root / 'state.json')
         self.assertTrue(state['complete'])
 
+    def test_stale_fdroid_index_waits_without_redeploying_then_fails(self):
+        state = {'sha': self.command('git', 'rev-parse', 'HEAD'), 'version': '0.6.9', 'code': 10021,
+                 'published_source': True, 'apk_sha256': 'abc', 'r2': True, 'metadata_pushed': True, 'promoted': True}
+        calls = []
+        stale = True
+
+        def publisher(*args):
+            if args[0] == 'git':
+                return self.command(*args)
+            calls.append('verify' if '--verify-only' in args else 'deploy')
+            if stale and calls[-1] == 'verify':
+                raise subprocess.CalledProcessError(1, args)
+            return ''
+
+        path = Path(self.temp.name).parent / (self.root.name + '-state.json')
+        self.addCleanup(path.unlink)
+        with patch.object(release, 'run', side_effect=publisher), patch.object(release, 'verify_site'):
+            for _ in range(2):
+                with self.assertRaisesRegex(TimeoutError, 'cache has not caught up'):
+                    release.apply(state, path)
+            self.assertEqual(calls, ['deploy', 'verify', 'verify'])
+            deployed = state['fdroid_deployed_at']
+            state['fdroid_deployed_at'] = deployed - release.FDROID_CACHE_SECONDS
+            with self.assertRaises(subprocess.CalledProcessError):
+                release.apply(state, path)
+            stale = False
+            release.apply(state, path)
+        self.assertEqual(calls.count('deploy'), 1)
+        self.assertTrue(state['complete'])
+
     def test_missing_signing_secret_blocks_before_tag(self):
         def preflight(*args):
             return '[]' if args[:3] == ('gh', 'secret', 'list') else ''

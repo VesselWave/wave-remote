@@ -21,7 +21,7 @@ URL = 'https://f-droid.vwave.me/fdroid/repo'
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
-    parser.add_argument('--verify-only', action='store_true')
+    parser.add_argument('--verify-only', action='store_true', help='check the live repository instead of deploying')
     parser.add_argument('--version')
     parser.add_argument('--code', type=int)
     parser.add_argument('--sha256')
@@ -62,6 +62,8 @@ def main():
         mapping.write_text(json.dumps(values, indent=2) + '\n')
         subprocess.run([sys.executable, str(ROOT / 'fdroid/prepare.py')], cwd=ROOT, check=True)
         subprocess.run(['bun', 'site/node_modules/wrangler/bin/wrangler.js', 'deploy', '--config', 'fdroid/wrangler.jsonc'], cwd=ROOT, check=True)
+        print('Deployed; run --verify-only once the cached indexes expire')
+        return
     common.get_config()
     live, _ = index.download_repo_index_v2(URL + '?fingerprint=' + FINGERPRINT)
     entries = live['packages']['me.vwave.remote']['versions'].values()

@@ -111,7 +111,8 @@ The coordinator:
    and repository keys. This updates recommended versions, signs indexes and
    uploads immutable R2 APKs with read-back hash verification. It deploys the
    F-Droid Worker and verifies live signed v1/v2 indexes, recommendation and
-   public APK bytes.
+   public APK bytes. Cloudflare caches the indexes for five minutes, so a mismatch
+   within ten minutes of the deploy waits and checks again without redeploying.
 5. Commits/pushes the public download mapping and F-Droid metadata. The publisher then promotes
    `remote/latest.json` in R2. The site reads this pointer directly; releases need
    no website sync Action, data commit or redeployment. Completion requires `/latest.json` to show the version and hash and
