@@ -20,5 +20,5 @@ For protocol bugs, include your TV model, firmware/webOS version, phone, Android
 and app version. Scrub client keys, device addresses, and personal information from logs.
 Tests use synthetic keys and a local mock; do not add real pairing data.
 
-Screenshots in `docs/screenshots` are from the app on a Pixel 7. Branding source is in
+Screenshots in `docs/screenshots` are from the app on a 1080×2400 emulator with the mock TV. Branding source is in
 `docs/brand`; keep the dark ink, blue accent, and coral power glyph consistent.
