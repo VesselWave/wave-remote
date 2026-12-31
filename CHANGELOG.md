@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.8 — 2026-12-31
+
 - The touchpad works again when Wave Remote is also connected on another phone, or installed twice, but not on screen there. The TV lets only one connection move its cursor, and the app kept that connection in the background, so the cursor jumped back on every other remote. The app now gives it up when you leave it.
 
 ## 0.7.7 — 2026-12-31
