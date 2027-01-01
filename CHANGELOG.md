@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.9 — 2026-12-31
+
 - The touchpad and navigation keys respond right away when you open the app. Since 0.7.8 the first swipe or press after returning to it waited for a new connection to the TV, so the cursor stood still and then jumped.
 
 ## 0.7.8 — 2026-12-31
