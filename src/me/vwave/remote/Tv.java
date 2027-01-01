@@ -65,6 +65,10 @@ final class Tv {
     static final long STALE_FRAME_MS = 2000;
     /** How long the TV may take to answer getPointerInputSocket before the next press asks again. */
     static final long POINTER_REQUEST_MS = 5000;
+    /** A touch replaces a pointer socket older than this, in case another remote took the cursor since. */
+    static final long POINTER_CLAIM_MS = 2000;
+    /** "hello" release version of webOS 26, the first known to let only one pointer socket move the cursor. */
+    private static final int SINGLE_CURSOR_RELEASE = 11;
 
     private final Prefs prefs;
     private final Listener listener;
@@ -77,8 +81,14 @@ final class Tv {
     private final List<Long> queuedAt = new ArrayList<>();
 
     private WebSocket ws;
-    private WebSocket pointer;
+    /** The pointer socket in use, and the one connecting to become it. */
+    private WebSocket pointer, nextPointer;
+    /** System.nanoTime() when {@link #pointer} opened. */
+    private long pointerOpenedAt;
+    /** From asking the TV for a pointer socket until it opens or fails. */
     private boolean pointerRequested;
+    /** Only the TV's newest pointer socket moves its cursor, so another remote can take it from ours. */
+    private boolean singleCursor;
     /** Identifies the current pointer socket request, so a late answer to an abandoned one is ignored. */
     private int pointerAttempt;
     private PinningTrust trust;
@@ -227,6 +237,12 @@ final class Tv {
         int id = msg.optInt("id", -1);
         JSONObject payload = msg.optJSONObject("payload");
 
+        if ("hello".equals(type) && payload != null) {
+            String release = payload.optString("deviceOSReleaseVersion").split("\\.")[0];
+            singleCursor = release.matches("\\d{1,4}") && Integer.parseInt(release) >= SINGLE_CURSOR_RELEASE;
+            return;
+        }
+
         if (id == registerId && registerId != 0) {
             if ("registered".equals(type)) {
                 onRegistered(payload);
@@ -283,6 +299,9 @@ final class Tv {
         // TVs without this service (webOS 3.5, say) answer with an error, which leaves playback unknown.
         subscribe("ssap://com.webos.media/getForegroundAppInfo", (p, e) ->
                 setPlayback(p != null ? playback(p.optJSONArray("foregroundAppInfo"), playback) : Playback.UNKNOWN));
+        // The answer, in handle(), carries the webOS version.
+        singleCursor = false;
+        ws.send("{\"type\":\"hello\",\"payload\":{}}");
         // Remember MAC addresses so the power button can wake the TV later.
         request("ssap://com.webos.service.connectionmanager/getinfo", null, (p, e) -> {
             if (p == null) return;
@@ -432,12 +451,27 @@ final class Tv {
      * a swipe that had to wait for it would hold the cursor still, then make it jump.
      */
     void preparePointer() {
+        if (pointer == null || !pointer.isOpen()) requestPointer();
+    }
+
+    /**
+     * Takes the TV's cursor back from any other remote, for a finger landing on the touchpad. The TV
+     * doesn't say who has the cursor, only that the newest pointer socket gets it, so this replaces
+     * ours. The old one works until then, which also keeps the TV from centring the cursor.
+     */
+    void claimPointer() {
+        boolean open = pointer != null && pointer.isOpen();
+        boolean recent = System.nanoTime() - pointerOpenedAt < POINTER_CLAIM_MS * 1_000_000;
+        if (!open || (singleCursor && !recent)) requestPointer();
+    }
+
+    private void requestPointer() {
         if (!isReady() || pointerRequested) return;
         pointerRequested = true;
         final int attempt = ++pointerAttempt;
         // A TV that never answers would otherwise leave every later press queued until reconnecting.
         main.postDelayed(() -> {
-            if (attempt == pointerAttempt && pointerRequested && pointer == null) {
+            if (attempt == pointerAttempt && pointerRequested && nextPointer == null) {
                 pointerRequested = false;
                 clearQueue();
             }
@@ -470,7 +504,12 @@ final class Tv {
         self[0] = new WebSocket(uri.getHost(), port, path, factory, new WebSocket.Listener() {
             @Override public void onOpen() {
                 main.post(() -> {
-                    if (pointer != self[0]) return;
+                    if (nextPointer != self[0]) return;
+                    if (pointer != null) pointer.close();
+                    pointer = nextPointer;
+                    nextPointer = null;
+                    pointerOpenedAt = System.nanoTime();
+                    pointerRequested = false;
                     // An OK pressed seconds ago would land on whatever has focus by now; drop it.
                     long fresh = System.currentTimeMillis() - STALE_FRAME_MS;
                     for (int i = 0; i < queuedFrames.size(); i++) {
@@ -485,16 +524,17 @@ final class Tv {
 
             @Override public void onClose(Exception cause) {
                 main.post(() -> {
-                    if (pointer != self[0]) return;
-                    pointer = null;
+                    if (pointer == self[0]) pointer = null;
+                    if (nextPointer != self[0]) return;
+                    nextPointer = null;
                     pointerRequested = false;
                     // Presses queued for a socket that never opened are stale by the next attempt.
                     clearQueue();
                 });
             }
         });
-        pointer = self[0];
-        pointer.connect();
+        nextPointer = self[0];
+        nextPointer.connect();
     }
 
     /**
@@ -504,7 +544,8 @@ final class Tv {
     void closePointer() {
         motion.clear();
         if (pointer != null) pointer.close();
-        pointer = null;
+        if (nextPointer != null) nextPointer.close();
+        pointer = nextPointer = null;
         pointerRequested = false;
         pointerAttempt++;
         clearQueue();

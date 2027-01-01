@@ -19,6 +19,9 @@ state = {"volume": 12, "muted": False, "input": "HDMI_1", "app": "com.webos.app.
 pointer_mode = {"mode": "answer"}
 # Test hook (ssap://mock/ssdp): webOS 26 ignores searches sent to its own address.
 ssdp_mode = {"answer": True}
+# Test hook (ssap://mock/release): the "hello" version, here webOS 26's.
+release = {"version": "11.2.0"}
+pointers = []  # open pointer sockets, oldest first; webOS 26 lets only the newest move the cursor
 subs = []  # (writer, id) for audio/getVolume
 media_subs = []  # (writer, id) for com.webos.media/getForegroundAppInfo
 
@@ -158,7 +161,8 @@ async def handle_control(reader, writer, peer):
         mid, uri, p = msg.get("id"), msg.get("uri", ""), msg.get("payload") or {}
         t = msg.get("type")
         if t == "hello":
-            send(writer, {"type": "hello", "id": mid, "payload": {"deviceUUID": UUID}})
+            send(writer, {"type": "hello", "payload": {  # real TVs leave the id out
+                "deviceUUID": UUID, "deviceOSReleaseVersion": release["version"]}})
         elif t == "register":
             if p.get("client-key") != CLIENT_KEY:
                 send(writer, {"type": "response", "id": mid, "payload": {"pairingType": "PROMPT", "returnValue": True}})
@@ -217,6 +221,9 @@ async def handle_control(reader, writer, peer):
         elif uri == "ssap://mock/pointerSocket":
             pointer_mode["mode"] = p.get("mode", "answer")
             send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True}})
+        elif uri == "ssap://mock/release":
+            release["version"] = p.get("version", "11.2.0")
+            send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True}})
         elif uri == "ssap://mock/ssdp":
             ssdp_mode["answer"] = p.get("answer", True)
             send(writer, {"type": "response", "id": mid, "payload": {"returnValue": True}})
@@ -248,11 +255,16 @@ async def handle_control(reader, writer, peer):
 
 
 async def handle_pointer(reader, writer, peer):
-    while True:
-        op, data = await read_frame(reader)
-        if op == 0x8:
-            return
-        log("pointer", peer=peer, frame=data.decode())
+    log("cursor", centred=not pointers)
+    pointers.append(writer)
+    try:
+        while True:
+            op, data = await read_frame(reader)
+            if op == 0x8:
+                return
+            log("pointer", peer=peer, frame=data.decode(), owner=pointers[-1] is writer)
+    finally:
+        pointers.remove(writer)
 
 
 async def on_connect(reader, writer):

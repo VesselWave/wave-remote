@@ -20,6 +20,8 @@ import me.vwave.remote.module.R;
  */
 final class Touchpad extends View {
     interface Pointer {
+        /** A finger landed, ahead of whatever it goes on to do. */
+        void touch();
         void move(int dx, int dy);
         void click();
         void scroll(int dx, int dy);
@@ -164,6 +166,7 @@ final class Touchpad extends View {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 getParent().requestDisallowInterceptTouchEvent(true);
+                pointer.touch();
                 removeCallbacks(flush);
                 flush();
                 pendX = pendY = 0;

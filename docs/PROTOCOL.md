@@ -83,6 +83,17 @@ error is reported. An older socket works again once the newer one closes. The ap
 its pointer socket only while it is on screen, and the control socket in the background. Opening one
 takes 0.1 to 0.2 s, so the app does it as soon as it is on screen and connected, not on the first touch.
 
+With the app on screen on two phones, the cursor follows the one touched last. The TV doesn't say which
+socket owns the cursor, so a finger landing on the touchpad replaces a pointer socket older than 2 s. The
+new one opens before the old one closes: the cursor then stays where it is, while closing first could
+centre it. Two people swiping at the same moment still compete for the one cursor.
+
+The app does this from webOS 26 on, where `deviceOSReleaseVersion` in the `hello` reply starts with 11
+(11.2.0 on the TV above). On webOS 24 (9.1.1, measured on an LG 32U850SA) every open pointer socket
+moves the cursor, each from where that socket last left it, so there is nothing to take back. Opening a
+socket there didn't centre the cursor, unlike on the webOS 24 firmware above. Don't use `getCurrentSWInformation` for this: its
+`product_name` stayed `webOSTV 24` after the update to webOS 26, and `major_ver` differs between models.
+
 ## Discovery and wake-up
 
 SSDP searches use `urn:lge-com:service:webos-second-screen:1`. Device descriptions

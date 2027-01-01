@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On webOS 26, the touchpad also works when Wave Remote is open on two phones at once. The cursor follows whichever phone you touched last, instead of jumping back on the one that connected first.
+
 ## 0.7.10 — 2026-12-31
 
 - Connects about 1.5 seconds sooner when the app starts or the TV comes back on. The app used to wait to make sure the TV wasn't in standby; now it asks the TV and only waits if the answer isn't clear.

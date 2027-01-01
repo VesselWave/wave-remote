@@ -21,6 +21,7 @@ class TvTouchpadView(context: Context, appContext: AppContext) : ExpoView(contex
   private fun install() {
     removeAllViews()
     pad = Touchpad(context, 0xFF1A1E27.toInt(), 0xFF9FA6B5.toInt(), naturalEdge, naturalTwoFinger, object : Touchpad.Pointer {
+      override fun touch() { WaveRemoteModule.pointer { it.claimPointer() } }
       override fun move(dx: Int, dy: Int) { WaveRemoteModule.pointer { it.move(dx, dy) } }
       override fun click() { WaveRemoteModule.pointer { it.click() } }
       override fun scroll(dx: Int, dy: Int) { WaveRemoteModule.pointer { it.scroll(dx, dy) } }

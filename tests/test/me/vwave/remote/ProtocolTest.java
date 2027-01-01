@@ -178,6 +178,45 @@ public final class ProtocolTest {
         check("the first press uses the prepared socket", mock.contains("type:button\\nname:INFO")
                 && !mock.contains("getPointerInputSocket"));
 
+        // Two phones with the app on screen: the other one has the cursor until a finger lands here.
+        Tv other = new Tv(prefs, new Tv.Listener() {
+            public void onState(Tv.State s, String d) { }
+            public void onVolume(int v, boolean m) { }
+            public void onName(String n) { }
+            public void onPlayback() { }
+            public void onAwake() { }
+        });
+        main(other::connect);
+        Thread.sleep(1000);
+        main(other::preparePointer);
+        Thread.sleep(Tv.POINTER_CLAIM_MS);
+        check("the newest remote has the cursor", moveLog(tv, log).contains("\"owner\": false")
+                && moveLog(other, log).contains("\"owner\": true"));
+        mark = java.nio.file.Files.size(log);
+        main(() -> { tv.claimPointer(); tv.claimPointer(); });
+        Thread.sleep(700);
+        mock = new String(java.nio.file.Files.readAllBytes(log)).substring((int) mark);
+        check("a touch takes the cursor back", moveLog(tv, log).contains("\"owner\": true"));
+        check("taking it opens one socket, then closes the old one", mock.split("\"cursor\"", -1).length == 2
+                && mock.indexOf("\"cursor\"") < mock.indexOf("\"close\"") && !mock.contains("register"));
+        main(other::claimPointer);
+        Thread.sleep(700);
+        check("the other remote can take it again", moveLog(other, log).contains("\"owner\": true")
+                && moveLog(tv, log).contains("\"owner\": false"));
+        main(other::disconnect);
+        Thread.sleep(Tv.POINTER_CLAIM_MS);
+        mark = java.nio.file.Files.size(log);
+        main(tv::claimPointer);
+        Thread.sleep(700);
+        main(tv::claimPointer);
+        Thread.sleep(300);
+        mock = new String(java.nio.file.Files.readAllBytes(log)).substring((int) mark);
+        check("a lone remote's touch doesn't centre the cursor, and the next one keeps the socket",
+                mock.contains("\"centred\": false") && mock.split("\"cursor\"", -1).length == 2);
+
+        // On webOS 24 every remote's socket moves the cursor, so touches there keep the one they have.
+        release(tv, "9.1.1");
+
         // The OS or peer can still close a retained connection. Fail pending work and reconnect
         // with the saved pairing, rather than pretending commands reached the old socket.
         CompletableFuture<String> closed = new CompletableFuture<>();
@@ -191,6 +230,15 @@ public final class ProtocolTest {
         CompletableFuture<JSONObject> recovered = new CompletableFuture<>();
         main(() -> tv.request("ssap://audio/getVolume", null, (p, e) -> recovered.complete(p)));
         check("commands work after reconnecting the retained session", recovered.get(3, TimeUnit.SECONDS) != null);
+        mark = java.nio.file.Files.size(log);
+        main(tv::claimPointer);
+        Thread.sleep(Tv.POINTER_CLAIM_MS + 700);
+        main(tv::claimPointer);
+        Thread.sleep(500);
+        mock = new String(java.nio.file.Files.readAllBytes(log)).substring((int) mark);
+        check("on webOS 24 a touch opens a missing socket but doesn't replace one",
+                mock.split("\"cursor\"", -1).length == 2);
+        release(tv, "11.2.0");
 
         // 5b. A pointer socket that opens late doesn't deliver a press made seconds earlier.
         main(tv::disconnect);
@@ -291,6 +339,21 @@ public final class ProtocolTest {
         Thread.sleep(200);
         String sent = new String(java.nio.file.Files.readAllBytes(log)).substring((int) mark);
         return sent.contains("media.controls/pause") ? "pause" : sent.contains("media.controls/play") ? "play" : "nothing";
+    }
+
+    /** Moves the pointer one unit and returns what the TV logged. */
+    static String moveLog(Tv tv, java.nio.file.Path log) throws Exception {
+        long mark = java.nio.file.Files.size(log);
+        main(() -> tv.move(1, 0));
+        Thread.sleep(200);
+        return new String(java.nio.file.Files.readAllBytes(log)).substring((int) mark);
+    }
+
+    /** Sets the webOS release version the mock reports from the next connection on. */
+    static void release(Tv tv, String version) throws Exception {
+        CompletableFuture<JSONObject> done = new CompletableFuture<>();
+        main(() -> tv.request("ssap://mock/release", new JSONObject().put("version", version), (p, e) -> done.complete(p)));
+        done.get(3, TimeUnit.SECONDS);
     }
 
     static void answerSsdp(Tv tv, boolean answer) throws Exception {
