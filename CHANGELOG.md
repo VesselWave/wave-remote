@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Connects about 1.5 seconds sooner when the app starts or the TV comes back on. The app used to wait to make sure the TV wasn't in standby; now it asks the TV and only waits if the answer isn't clear.
+
 ## 0.7.9 — 2026-12-31
 
 - The touchpad and navigation keys respond right away when you open the app. Since 0.7.8 the first swipe or press after returning to it waited for a new connection to the TV, so the cursor stood still and then jumped.

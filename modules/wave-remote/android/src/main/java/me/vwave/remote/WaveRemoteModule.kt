@@ -78,7 +78,7 @@ class WaveRemoteModule : Module() {
     private const val WATCH_MS = 3000L
     /** A TV in standby can keep its port open; probing it this often is still cheap. */
     private const val MAX_WATCH_MS = 10000L
-    /** How long an automatic connection must hold before the app shows it; covers the power-state reply. */
+    /** How long an automatic connection must hold before the app shows it, unless the TV says it is on first. */
     private const val CONFIRM_MS = 1500L
     private const val PROBE_TIMEOUT_MS = 1500
     /** webOS 24 keeps its socket open for about 6 s after "Request Power Off". */
@@ -116,6 +116,7 @@ class WaveRemoteModule : Module() {
       override fun onVolume(value: Int, muted: Boolean) { this@WaveRemoteModule.onVolume(value, muted) }
       override fun onName(name: String) { this@WaveRemoteModule.onName(name) }
       override fun onPlayback() { emit() }
+      override fun onAwake() { main.removeCallbacks(confirm); confirm.run() }
     })
     ble = Ble(context)
     active = WeakReference(this)

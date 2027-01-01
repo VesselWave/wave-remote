@@ -16,6 +16,7 @@ public final class ConnectionFailureTest {
             public void onVolume(int value, boolean muted) {}
             public void onName(String name) {}
             public void onPlayback() {}
+            public void onAwake() {}
         });
         String ev;
         check("probe reports a closed port", !Net.reachable(host, Tv.SECURE_PORT, 1500));

@@ -32,6 +32,7 @@ public final class RecoveryTest {
             public void onVolume(int volume, boolean muted) {}
             public void onName(String name) {}
             public void onPlayback() {}
+            public void onAwake() {}
         });
         new android.os.Handler(android.os.Looper.getMainLooper()).post(tv::connect);
         long deadline = System.currentTimeMillis() + 6000;

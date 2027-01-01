@@ -109,3 +109,9 @@ The tested TV may keep the control socket half-open and answer pings while going
 to standby. The power-state subscription reports `processing: "Request Power Off"`
 before reaching `state: "Suspend"`. Both signals are used, with WebSocket keep-alive
 and a silence timeout as a fallback.
+
+The first power-state answer arrives about 20 ms after registering. On webOS 26 it is `Active` or
+`Screen Saver` when the TV is on, also while it starts, and carries `Request Power Off` or
+`Request Power Off Logo` in `processing` for the few seconds a switched-off TV still accepts
+connections. The app shows an automatic connection as soon as the TV says it is on. With any other
+answer, or none, the connection has to hold for 1.5 s first.

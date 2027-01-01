@@ -20,6 +20,7 @@ public final class ProtocolTest {
             public void onVolume(int v, boolean m) { events.add("volume:" + v + ":" + m); }
             public void onName(String n) { events.add("name:" + n); }
             public void onPlayback() { events.add("playback:" + self[0].playback()); }
+            public void onAwake() { events.add("awake"); }
         });
         java.nio.file.Path log = java.nio.file.Paths.get(a.length > 1 ? a[1] : "../mock_tv.log");
         long logStart = java.nio.file.Files.size(log);
@@ -103,15 +104,22 @@ public final class ProtocolTest {
         check("power off detected early", Tv.isPoweringOff("Active", "Request Power Off")
                 && Tv.isPoweringOff("Active", "Request Power Off Logo") && Tv.isPoweringOff("Suspend", "")
                 && !Tv.isPoweringOff("Active", "") && !Tv.isPoweringOff("Screen Off", ""));
+        // Recorded from a webOS 26 TV: in use, in its screen saver, and during turnOff.
+        check("in use or showing the screen saver counts as on", Tv.isOn("Active", "") && Tv.isOn("Screen Saver", "")
+                && Tv.isOn("Active", "Screen Saver Ready") && Tv.isOn("Screen Off", ""));
+        check("standby, shutting down and unknown states don't", !Tv.isOn("Active", "Request Power Off")
+                && !Tv.isOn("Screen Saver", "Request Power Off Logo") && !Tv.isOn("Suspend", "")
+                && !Tv.isOn("Active Standby", "") && !Tv.isOn("Active", "Prepare Something") && !Tv.isOn("", ""));
 
         // 4. Power off closes the socket.
         main(tv::powerOff);
         expect("state:DISCONNECTED:TV is off");
 
-        // 5. Reconnect with stored key: no prompt this time.
+        // 5. Reconnect with stored key: no prompt this time. The TV confirms at once that it is on.
         main(tv::connect);
         expect("state:CONNECTING");
         expect("state:READY");
+        expect("awake");
 
         // 5a. A TV that never offers a pointer socket doesn't strand presses: the request is
         // abandoned, its queued press dropped, and the next press asks again.

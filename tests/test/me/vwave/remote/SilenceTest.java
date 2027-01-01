@@ -19,6 +19,7 @@ public final class SilenceTest {
             public void onVolume(int value, boolean muted) {}
             public void onName(String name) {}
             public void onPlayback() {}
+            public void onAwake() {}
         });
         ProtocolTest.main(tv::connect);
         expect("state:READY");

@@ -47,6 +47,8 @@ final class Tv {
         void onName(String name);
         /** {@link #playback()} changed. */
         void onPlayback();
+        /** The TV says it is on, rather than accepting connections in standby or on its way there. */
+        void onAwake();
     }
 
     interface Callback {
@@ -264,7 +266,10 @@ final class Tv {
         // Notice the TV being switched off by its own remote straight away. webOS 24 reports
         // processing "Request Power Off" at once, while state stays "Active" until "Suspend" ~6 s later.
         subscribe("ssap://com.webos.service.tvpower/power/getPowerState", (p, e) -> {
-            if (p != null && isPoweringOff(p.optString("state"), p.optString("processing"))) drop("TV is off");
+            if (p == null) return;
+            String power = p.optString("state"), processing = p.optString("processing");
+            if (isPoweringOff(power, processing)) drop("TV is off");
+            else if (isOn(power, processing)) listener.onAwake();
         });
         subscribe("ssap://audio/getVolume", (p, e) -> {
             if (p == null) return;
@@ -516,6 +521,12 @@ final class Tv {
         return state.equals("Suspend") || state.equals("Active Standby") || state.equals("Power Off")
                 || processing.startsWith("Request Power Off") || processing.equals("Request Suspend")
                 || processing.equals("Request Active Standby") || processing.equals("Prepare Suspend");
+    }
+
+    /** Only states known to mean the TV is in use; a state or transition not listed here proves nothing. */
+    static boolean isOn(String state, String processing) {
+        return (state.equals("Active") || state.equals("Screen Saver") || state.equals("Screen Off"))
+                && (processing.isEmpty() || processing.startsWith("Screen Saver"));
     }
 
     private static String describe(Exception e) {
