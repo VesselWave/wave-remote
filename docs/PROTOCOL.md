@@ -80,7 +80,8 @@ frames are never dropped. `PointerMotion` therefore splits travel into steps of 
 Only one open pointer socket moves the cursor on webOS 26, normally the newest. On any other, each
 `move` starts from the owner's position again, so the cursor bounces back instead of traveling. No
 error is reported. An older socket works again once the newer one closes. The app therefore keeps
-its pointer socket only while it is on screen, and the control socket in the background.
+its pointer socket only while it is on screen, and the control socket in the background. Opening one
+takes 0.1 to 0.2 s, so the app does it as soon as it is on screen and connected, not on the first touch.
 
 ## Discovery and wake-up
 

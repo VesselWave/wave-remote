@@ -290,7 +290,7 @@ class WaveRemoteModule : Module() {
         if (::tv.isInitialized) {
           if (tv.isReady) {
             tv.checkConnection()
-            if (!quietAttempt) beginSession()
+            if (!quietAttempt) { beginSession(); tv.preparePointer() }
           } else if (!paused && prefs.host() != null && tv.state() == Tv.State.DISCONNECTED) {
             if (prefs.clientKey() != null) watched = true
             probe()
@@ -372,7 +372,7 @@ class WaveRemoteModule : Module() {
       failedAttempts = 0
       stopWake()
       main.removeCallbacks(giveUp)
-      if (foreground) beginSession()
+      if (foreground) { beginSession(); tv.preparePointer() }
       if (prefs.udn() == null || prefs.btMac() == null) {
         val host = prefs.host()
         val token = generation

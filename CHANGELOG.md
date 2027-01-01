@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The touchpad and navigation keys respond right away when you open the app. Since 0.7.8 the first swipe or press after returning to it waited for a new connection to the TV, so the cursor stood still and then jumped.
+
 ## 0.7.8 — 2026-12-31
 
 - The touchpad works again when Wave Remote is also connected on another phone, or installed twice, but not on screen there. The TV lets only one connection move its cursor, and the app kept that connection in the background, so the cursor jumped back on every other remote. The app now gives it up when you leave it.

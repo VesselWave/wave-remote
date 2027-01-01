@@ -153,6 +153,23 @@ public final class ProtocolTest {
         check("the next press opens a new pointer socket", mock.contains("netinput.pointer.sock")
                 && mock.contains("type:button\\nname:INFO") && !mock.contains("register"));
 
+        // Opening the app connects the pointer before the first touch, which then must not wait for it.
+        main(tv::closePointer);
+        Thread.sleep(500);
+        mark = java.nio.file.Files.size(log);
+        main(() -> { tv.preparePointer(); tv.preparePointer(); });
+        Thread.sleep(1500);
+        mock = new String(java.nio.file.Files.readAllBytes(log)).substring((int) mark);
+        check("preparing the pointer opens one socket and sends nothing",
+                mock.split("getPointerInputSocket", -1).length == 2
+                && mock.contains("netinput.pointer.sock") && !mock.contains("type:"));
+        mark = java.nio.file.Files.size(log);
+        main(() -> tv.button("INFO"));
+        Thread.sleep(500);
+        mock = new String(java.nio.file.Files.readAllBytes(log)).substring((int) mark);
+        check("the first press uses the prepared socket", mock.contains("type:button\\nname:INFO")
+                && !mock.contains("getPointerInputSocket"));
+
         // The OS or peer can still close a retained connection. Fail pending work and reconnect
         // with the saved pairing, rather than pretending commands reached the old socket.
         CompletableFuture<String> closed = new CompletableFuture<>();

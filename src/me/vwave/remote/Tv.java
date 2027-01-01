@@ -419,7 +419,15 @@ final class Tv {
         }
         queuedFrames.add(frame);
         queuedAt.add(System.currentTimeMillis());
-        if (pointerRequested) return;
+        preparePointer();
+    }
+
+    /**
+     * Opens the pointer socket ahead of the first key or movement. Opening it takes the TV 0.1 to 0.2 s;
+     * a swipe that had to wait for it would hold the cursor still, then make it jump.
+     */
+    void preparePointer() {
+        if (!isReady() || pointerRequested) return;
         pointerRequested = true;
         final int attempt = ++pointerAttempt;
         // A TV that never answers would otherwise leave every later press queued until reconnecting.
@@ -485,8 +493,8 @@ final class Tv {
     }
 
     /**
-     * Lets go of the TV's cursor; the next key or movement opens a new socket. The TV lets only one
-     * pointer socket move the cursor, so one held open while unused blocks every other remote's.
+     * Lets go of the TV's cursor until {@link #preparePointer}, a key or a movement. The TV lets only
+     * one pointer socket move the cursor, so one held open while unused blocks every other remote's.
      */
     void closePointer() {
         motion.clear();
