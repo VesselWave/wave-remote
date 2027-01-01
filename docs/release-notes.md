@@ -1,7 +1,7 @@
-Wave Remote 0.7.9
+Wave Remote 0.7.10
 
-- The touchpad and navigation keys respond right away when you open the app. Since 0.7.8 the first swipe or press after returning to it waited for a new connection to the TV, so the cursor stood still and then jumped.
+- Connects about 1.5 seconds sooner when the app starts or the TV comes back on. The app used to wait to make sure the TV wasn't in standby; now it asks the TV and only waits if the answer isn't clear.
 
-Check the download with `sha256sum --check wave-remote-v0.7.9.apk.sha256`. The release also includes OpenPGP-signed SHA256SUMS, source and provenance.
+Check the download with `sha256sum --check wave-remote-v0.7.10.apk.sha256`. The release also includes OpenPGP-signed SHA256SUMS, source and provenance.
 
 Setup: https://github.com/VesselWave/wave-remote#readme. Not affiliated with LG.
